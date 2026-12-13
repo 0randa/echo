@@ -136,6 +136,7 @@ export default function EchoApp() {
   const [hasMoreThoughts, setHasMoreThoughts] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
+  const [notice, setNotice] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [userEmail, setUserEmail] = useState("");
@@ -211,35 +212,49 @@ export default function EchoApp() {
     if (screen !== "home") return;
     if (!notificationsEnabled) return;
 
-    getNextPromptCandidate().then((candidate) => {
-      if (candidate) {
-        setPromptThought(candidate);
-        setLastPromptDate(Date.now());
-      }
-    });
+    getNextPromptCandidate()
+      .then((candidate) => {
+        if (candidate) {
+          setPromptThought(candidate);
+          setLastPromptDate(Date.now());
+        }
+      })
+      .catch(() => setNotice("Couldn’t unlock reminders."));
   }, [screen, notificationsEnabled]);
 
   const refreshHistory = useCallback(() => {
-    getThoughtHistory().then(setThoughtHistory);
+    getThoughtHistory()
+      .then(setThoughtHistory)
+      .catch(() => setNotice("Couldn’t unlock history. Sign in with the original account."));
   }, []);
 
-  const handleDeleteThought = useCallback(async (messageId: string) => {
-    try {
-      await deleteThoughtFromServer(messageId);
-    } catch {
-      // Server deletion failed — still remove locally
-    }
-    await deleteThought(messageId);
-    refreshHistory();
-  }, [refreshHistory]);
+  const handleDeleteThought = useCallback(
+    async (messageId: string) => {
+      try {
+        await deleteThoughtFromServer(messageId);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) {
+          setNotice("Couldn’t delete this thought. Please try again.");
+          return;
+        }
+      }
+      await deleteThought(messageId);
+      refreshHistory();
+    },
+    [refreshHistory]
+  );
 
-  const handleUnauthorized = useCallback(() => {
+  function endSession() {
     clearKey();
     clearJwt();
+    setThoughtHistory([]);
     setSavedAnchors([]);
-    setAuthError("Your session has expired. Please sign in again.");
+    setFutureLetterMatch(null);
+    setPromptThought(null);
+    setThoughtText("");
+    setNotice("");
     setScreen("auth");
-  }, []);
+  }
 
   const handleSubmitThought = useCallback(async () => {
     if (!thoughtText.trim()) return;
@@ -295,7 +310,8 @@ export default function EchoApp() {
       setTimeout(() => showResults(result.theme_category, result.match_count, result.similar_thoughts), remainingDelay);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        handleUnauthorized();
+        endSession();
+        setAuthError("Your session has expired. Please sign in again.");
         return;
       }
       if (err instanceof ApiError && err.status === 422) {
@@ -323,7 +339,7 @@ export default function EchoApp() {
 
     setThoughtText("");
     refreshHistory();
-  }, [thoughtText, thoughtHistory, refreshHistory, handleUnauthorized]);
+  }, [thoughtText, thoughtHistory, refreshHistory]);
 
   const loadMoreThoughts = useCallback(async () => {
     if (!currentMessageId || isLoadingMore || !hasMoreThoughts) return;
@@ -340,13 +356,14 @@ export default function EchoApp() {
       setHasMoreThoughts(result.search_after != null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        handleUnauthorized();
+        endSession();
+        setAuthError("Your session has expired. Please sign in again.");
       }
       /* Keep existing thoughts on other errors */
     } finally {
       setIsLoadingMore(false);
     }
-  }, [currentMessageId, isLoadingMore, hasMoreThoughts, searchAfterCursor, handleUnauthorized]);
+  }, [currentMessageId, isLoadingMore, hasMoreThoughts, searchAfterCursor]);
 
   const handleCardTap = useCallback(async (thought: ThoughtResponse) => {
     if (thought.has_resolution && !thought.resolution_text) {
@@ -428,7 +445,7 @@ export default function EchoApp() {
           resolution_text: resolutionText,
         });
       } catch {
-        /* saved locally */
+        setNotice("Saved privately. Couldn’t share your advice.");
       }
       refreshHistory();
     },
@@ -443,17 +460,17 @@ export default function EchoApp() {
     [refreshHistory]
   );
 
-  const handleDeleteAccount = useCallback(async () => {
+  async function handleDeleteAccount() {
     try {
       await deleteAccount();
     } catch {
-      /* clear local regardless */
+      setNotice("Couldn’t delete the account. Your local data is still here.");
+      return;
     }
-    clearKey();
-    clearJwt();
-    setSavedAnchors([]);
-    setScreen("auth");
-  }, []);
+    clearAllData();
+    endSession();
+    setNotificationsEnabled(false);
+  }
 
   const handleNavigate = useCallback((target: AppScreen) => {
     setScreen(target);
@@ -718,6 +735,16 @@ export default function EchoApp() {
 
         {/* Content */}
         {renderContent()}
+
+        {notice && (
+          <button
+            role="alert"
+            className="absolute bottom-20 inset-x-4 z-[75] rounded-xl bg-echo-card p-4 text-echo-text shadow-lg"
+            onClick={() => setNotice("")}
+          >
+            {notice} ×
+          </button>
+        )}
 
         {/* Thought input */}
         <ThoughtInput
