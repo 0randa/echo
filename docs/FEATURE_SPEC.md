@@ -1,3 +1,5 @@
+> Historical UNIHACK design. See the [current README](../README.md) and [review](REVIEW.md) for this fork’s behaviour.
+
 # Echo — Feature Specification
 
 ## Core Feature Set

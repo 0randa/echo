@@ -1,3 +1,5 @@
+> Historical UNIHACK design. See the [current README](../README.md) and [review](REVIEW.md) for this fork’s behaviour.
+
 # Echo — Testing & Demo Guide
 
 This document explains how to test and demo the three advanced features when the backend/Elasticsearch is unavailable.

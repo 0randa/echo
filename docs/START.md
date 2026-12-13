@@ -45,7 +45,6 @@ docker compose -f infra/docker-compose.yml exec backend python seed_elastic.py
 # 6. Open the app
 #    Frontend:     http://localhost:3000
 #    Backend API:  http://localhost:8000/docs
-#    Admin panel:  http://localhost:8000/admin (password printed to backend stderr)
 ```
 
 ### What happens on first startup
@@ -101,8 +100,6 @@ Leave all `ELASTIC_*` variables empty. Docker Compose runs a local Elasticsearch
 | `HOST` | `0.0.0.0` | Backend bind address |
 | `PORT` | `8000` | Backend port |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | API base URL the frontend calls. Docker Compose sets this |
-| `ADMIN_EMAIL` | (empty) | Email that receives the admin flag on login |
-| `ADMIN_PASSWORD` | (auto-generated) | Fixed admin dashboard password. If empty, a random one is generated at startup and printed to stderr |
 | `RATE_LIMIT_THOUGHTS_PER_HOUR` | `10` | Max thought submissions per user per hour |
 | `RATE_LIMIT_LOGIN_PER_15MIN` | `5` | Max login attempts per IP per 15 minutes |
 | `RATE_LIMIT_RESOLUTION_PER_HOUR` | `5` | Max resolution submissions per user per hour |
@@ -142,9 +139,8 @@ ollama serve    # Runs on localhost:11434
 #    Update DATABASE_URL in .env to point to your Postgres instance
 
 # 4. Start the backend
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uvicorn main:app --no-access-log --reload --host 0.0.0.0 --port 8000
 #    API docs: http://localhost:8000/docs
-#    Admin:    http://localhost:8000/admin
 ```
 
 ### Frontend
@@ -156,7 +152,7 @@ npm run dev
 # Open http://localhost:3000
 ```
 
-The frontend reads `NEXT_PUBLIC_API_URL` from the environment. If unset, it defaults to `http://localhost:8000` (defined in `frontend/src/lib/constants.ts`).
+The frontend reads `NEXT_PUBLIC_API_URL` from the environment. If unset, it defaults to `http://localhost:8000/api/v1` (defined in `frontend/src/lib/constants.ts`).
 
 ---
 
@@ -291,7 +287,7 @@ docker compose -f infra/docker-compose.yml restart backend
 
 # Option 2: Run locally with auto-reload instead
 cd backend
-uvicorn main:app --reload --port 8000
+uvicorn main:app --no-access-log --reload --port 8000
 ```
 
 If you change `requirements.txt`, rebuild the image:
@@ -448,76 +444,3 @@ curl http://localhost:8000/health
 ### Tests fail with "psycopg2.OperationalError: connection refused"
 
 Tests should use in-memory SQLite, not PostgreSQL. If you see this error, the test is creating its own `TestClient(app)` without mocking `init_db`. Tests in the `tests/` directory use the `conftest.py` fixtures which handle this automatically.
-
-### Admin password
-
-The admin dashboard password is printed to **stderr** (not the log stream) at startup. To find it:
-
-```bash
-docker compose -f infra/docker-compose.yml logs backend 2>&1 | grep "ADMIN"
-```
-
-Or set `ADMIN_PASSWORD` in your `.env` to use a fixed password.
-
----
-
-## Project Structure
-
-```
-echo-unihack-2026/
-├── .env.example              ← Copy to .env and fill in
-├── CLAUDE.md                 ← AI assistant context
-├── backend/
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── main.py               ← FastAPI app entry point
-│   ├── config.py             ← Environment config (Pydantic)
-│   ├── database.py           ← SQLAlchemy models + sessions
-│   ├── seed_elastic.py       ← Demo data seeder
-│   ├── seed_data.py          ← Pre-written demo content
-│   ├── routers/
-│   │   ├── auth.py           ← POST /auth/register, /login, /refresh
-│   │   ├── thoughts.py       ← POST /thoughts, GET /similar, /aggregates
-│   │   ├── resolution.py     ← POST /resolution, GET /resolution/{id}
-│   │   ├── account.py        ← GET/DELETE /account
-│   │   └── admin.py          ← Admin dashboard + API endpoints
-│   ├── services/
-│   │   ├── anonymiser.py     ← Qwen3.5-0.8B via Ollama (ALWAYS called first)
-│   │   ├── ai.py             ← NanoGPT humanization + classification
-│   │   ├── elastic.py        ← Elasticsearch operations
-│   │   ├── embeddings.py     ← Sentence embeddings (all-MiniLM-L6-v2)
-│   │   └── auth.py           ← JWT + bcrypt
-│   ├── middleware/
-│   │   ├── logging.py        ← NEVER logs request bodies (privacy)
-│   │   ├── rate_limit.py     ← Per-account + per-IP throttling
-│   │   ├── cors.py           ← CORS config
-│   │   └── request_size.py   ← Body size limits
-│   ├── models/               ← Pydantic request/response schemas
-│   └── tests/                ← pytest suite (399 tests)
-├── frontend/
-│   ├── Dockerfile            ← Multi-stage production build
-│   ├── package.json
-│   ├── next.config.ts        ← Output mode: standard / standalone / export
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── layout.tsx    ← Root layout + ErrorBoundary
-│   │   │   ├── page.tsx      ← Main app (home, results, panels)
-│   │   │   └── globals.css   ← Tailwind styles
-│   │   ├── components/echo/  ← All Echo-specific components
-│   │   └── lib/
-│   │       ├── api.ts        ← All backend fetch calls
-│   │       ├── storage.ts    ← localStorage (ONLY file touching raw thoughts)
-│   │       ├── crypto.ts     ← Client-side encryption
-│   │       ├── types.ts      ← TypeScript interfaces
-│   │       └── constants.ts  ← Theme lists, timing values, limits
-│   └── e2e/                  ← Playwright E2E tests
-├── infra/
-│   └── docker-compose.yml    ← All 5 services
-└── docs/
-    ├── START.md              ← This file
-    ├── ARCHITECTURE.md       ← System architecture
-    ├── PRIVACY_SPEC.md       ← Privacy model + breach analysis
-    ├── FEATURE_SPEC.md       ← Feature specification
-    ├── PITCH_TEMPLATE.md     ← Demo script
-    └── TEST.md               ← Testing & demo mode guide
-```
