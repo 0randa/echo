@@ -49,8 +49,6 @@ import { initializeKey, clearKey } from "@/lib/crypto";
 import {
   submitThought,
   getSimilarThoughts,
-  getSeedForTheme,
-  getThoughtsByTheme,
   submitResolution,
   getResolution,
   login,
@@ -178,38 +176,6 @@ function getDemoThemeResolutionSummary(theme: string): ThemeCountSummary {
   );
 }
 
-/** Demo thoughts per theme when API returns no data (e.g. unseeded Elasticsearch). */
-const DEMO_TOPIC_THOUGHTS: Record<string, ThoughtResponse[]> = {
-  loneliness: [
-    { message_id: "d-l1", humanised_text: "I moved to a new city and I'm surrounded by strangers. The loneliness is heavier than I expected. I smile through the day and fall apart at night.", theme_category: "loneliness", has_resolution: false, similarity_score: 0.81 },
-    { message_id: "d-l2", humanised_text: "I helped someone through the hardest time of their life and when I needed the same they weren't there. The imbalance in who I am for others versus who they are for me is a loneliness I can't articulate.", theme_category: "loneliness", has_resolution: true, resolution_text: "I had to grieve the friendship I thought I had. Once I stopped expecting reciprocity from that person, I could see the people who do show up for me.", similarity_score: 0.87 },
-    { message_id: "d-l3", humanised_text: "I've been feeling disconnected from everyone around me. Like I'm watching life through a window.", theme_category: "loneliness", has_resolution: false, similarity_score: 0.64 },
-  ],
-  work_stress: [
-    { message_id: "d-w1", humanised_text: "I feel invisible at work. I contribute ideas and effort but nobody notices. The recognition always goes to someone louder.", theme_category: "work_stress", has_resolution: false, similarity_score: 0.76 },
-    { message_id: "d-w2", humanised_text: "I'm exhausted before the day even starts. The pressure to perform is constant.", theme_category: "work_stress", has_resolution: false, similarity_score: 0.59 },
-  ],
-  anxiety: SEED_THOUGHTS.filter((t) => t.theme_category === "self_worth").slice(0, 4),
-  self_worth: SEED_THOUGHTS.filter((t) => t.theme_category === "self_worth"),
-  relationship_loss: SEED_THOUGHTS.filter((t) => t.theme_category === "relationship_loss"),
-  family_pressure: SEED_THOUGHTS.filter((t) => t.theme_category === "family_pressure"),
-  comparison: SEED_THOUGHTS.filter((t) => t.theme_category === "comparison"),
-  grief: [
-    { message_id: "d-g1", humanised_text: "I'm still carrying a loss that nobody talks about anymore. It feels like everyone has moved on except me.", theme_category: "grief", has_resolution: false, similarity_score: 0.68 },
-  ],
-  burnout: [
-    { message_id: "d-b1", humanised_text: "I used to love what I do. Now I'm running on empty and can't remember the last time I felt rested.", theme_category: "burnout", has_resolution: false, similarity_score: 0.71 },
-  ],
-  fear_of_failure: [
-    { message_id: "d-f1", humanised_text: "I'm terrified of not measuring up. Every decision feels like it could be the wrong one.", theme_category: "fear_of_failure", has_resolution: false, similarity_score: 0.74 },
-  ],
-  social_anxiety: [
-    { message_id: "d-s1", humanised_text: "I lie awake replaying every awkward thing I've said. I convince myself everyone remembers those moments as vividly as I do.", theme_category: "social_anxiety", has_resolution: true, resolution_text: "Asking a friend if they remembered a moment I'd been agonizing over for years — they had no idea what I was talking about. That did more than months of overthinking.", similarity_score: 0.89 },
-  ],
-  relationship_conflict: SEED_THOUGHTS.filter((t) => t.theme_category === "relationship_loss"),
-  professional_worth: SEED_THOUGHTS.filter((t) => t.theme_category === "professional_worth"),
-};
-
 /**
  * Ensures the demo Future You seed letter exists in localStorage.
  * Only writes if no letter for the seed theme already exists,
@@ -278,15 +244,6 @@ export default function EchoApp() {
   const [savedAnchors, setSavedAnchors] = useState<SavedAnchor[]>([]);
   const [savedAnchorIds, setSavedAnchorIds] = useState<Set<string>>(new Set());
 
-  const [topicTheme, setTopicTheme] = useState<{ themeKey: string; label: string } | null>(null);
-  const [topicSeedMessageId, setTopicSeedMessageId] = useState<string | null>(null);
-  const [topicThoughts, setTopicThoughts] = useState<ThoughtResponse[]>([]);
-  const [topicTotal, setTopicTotal] = useState(0);
-  const [topicSearchAfter, setTopicSearchAfter] = useState<string[] | undefined>(undefined);
-  const [topicHasMore, setTopicHasMore] = useState(false);
-  const [topicLoading, setTopicLoading] = useState(false);
-  const [, setTopicDataMode] = useState<"live" | "demo">("live");
-  const [topicCardsVisible, setTopicCardsVisible] = useState(0);
   const [adviceFirstOnly, setAdviceFirstOnly] = useState(false);
 
   const refreshSavedAnchorIds = useCallback(() => {
@@ -720,115 +677,6 @@ export default function EchoApp() {
   const handleBackToHome = useCallback(() => {
     setScreen("home");
   }, []);
-
-  const loadTopicThoughts = useCallback(
-    async (themeKey: string, seedMessageId: string | null, searchAfter?: string[]) => {
-      setTopicLoading(true);
-      try {
-        let messageId = seedMessageId;
-        if (!messageId && !searchAfter) {
-          const seed = await getSeedForTheme(themeKey);
-          if (!seed) {
-            try {
-              const byTheme = await getThoughtsByTheme(themeKey);
-              if (byTheme.thoughts.length > 0) {
-                setTopicDataMode("live");
-                setTopicThoughts(byTheme.thoughts);
-                setTopicTotal(byTheme.total);
-                setTopicSearchAfter(byTheme.search_after ?? undefined);
-                setTopicHasMore(byTheme.search_after != null);
-                setTopicCardsVisible(byTheme.thoughts.length);
-                return;
-              }
-            } catch {
-              /* fall through to demo */
-            }
-            const demo = DEMO_TOPIC_THOUGHTS[themeKey] ?? [];
-            setTopicDataMode("demo");
-            setTopicThoughts(demo);
-            setTopicTotal(demo.length);
-            setTopicHasMore(false);
-            setTopicCardsVisible(demo.length);
-            return;
-          }
-          messageId = seed.message_id;
-          setTopicSeedMessageId(messageId);
-        }
-        if (!messageId) {
-          setTopicThoughts([]);
-          setTopicTotal(0);
-          setTopicHasMore(false);
-          return;
-        }
-        const result = await getSimilarThoughts(messageId, searchAfter);
-        if (result.thoughts.length === 0 && !searchAfter) {
-          try {
-            const byTheme = await getThoughtsByTheme(themeKey);
-            if (byTheme.thoughts.length > 0) {
-              setTopicDataMode("live");
-              setTopicThoughts(byTheme.thoughts);
-              setTopicTotal(byTheme.total);
-              setTopicSearchAfter(byTheme.search_after ?? undefined);
-              setTopicHasMore(byTheme.search_after != null);
-              setTopicCardsVisible(byTheme.thoughts.length);
-              return;
-            }
-          } catch {
-            /* fall through to demo */
-          }
-          const demo = DEMO_TOPIC_THOUGHTS[themeKey] ?? [];
-          setTopicDataMode("demo");
-          setTopicThoughts(demo);
-          setTopicTotal(demo.length);
-          setTopicHasMore(false);
-          setTopicCardsVisible(demo.length);
-          return;
-        }
-        setTopicDataMode("live");
-        setTopicThoughts((prev: ThoughtResponse[]) =>
-          searchAfter ? [...prev, ...result.thoughts] : result.thoughts
-        );
-        setTopicTotal(result.total);
-        setTopicSearchAfter(result.search_after ?? undefined);
-        setTopicHasMore(result.search_after != null);
-        setTopicCardsVisible((prev: number) =>
-          searchAfter ? prev + result.thoughts.length : result.thoughts.length
-        );
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          handleUnauthorized();
-          return;
-        }
-        const demo = DEMO_TOPIC_THOUGHTS[themeKey] ?? [];
-        setTopicDataMode("demo");
-        setTopicThoughts(demo);
-        setTopicTotal(demo.length);
-        setTopicHasMore(false);
-        setTopicCardsVisible(demo.length);
-      } finally {
-        setTopicLoading(false);
-      }
-    },
-    [handleUnauthorized]
-  );
-
-  const handleTopicOpen = useCallback(
-    (themeKey: string) => {
-      hapticTap();
-      const label = THEME_DISPLAY_LABELS[themeKey] ?? themeKey.replace(/_/g, " ");
-      setTopicTheme({ themeKey, label });
-      setTopicSeedMessageId(null);
-      setTopicThoughts([]);
-      setTopicTotal(0);
-      setTopicSearchAfter(undefined);
-      setTopicHasMore(false);
-      setTopicDataMode("live");
-      setTopicCardsVisible(0);
-      setScreen("topic");
-      loadTopicThoughts(themeKey, null);
-    },
-    [loadTopicThoughts]
-  );
 
   const handlePromptDismiss = useCallback(() => {
     setPromptThought(null);
