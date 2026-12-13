@@ -179,15 +179,6 @@ function getDemoThemeResolutionSummary(theme: string): ThemeCountSummary {
   );
 }
 
-/** Extra thoughts cycled in during live demo when the backend is unavailable. */
-const LIVE_DEMO_POOL: ThoughtResponse[] = [
-  { message_id: "live-1", humanised_text: "I keep waiting to feel ready for the next step and I'm starting to wonder if that feeling ever actually comes, or if readiness is something you decide rather than something that arrives.", theme_category: "self_worth", has_resolution: false },
-  { message_id: "live-2", humanised_text: "Every time I try to explain how I'm feeling to someone close to me, the words come out wrong and I end up reassuring them instead of the other way around.", theme_category: "relationship_loss", has_resolution: true, resolution_text: "I started writing it down first. Not to send — just to get the words right. When I finally said it out loud, I actually meant it." },
-  { message_id: "live-3", humanised_text: "I've been carrying something heavy for so long that I've started to mistake the weight for just being who I am. I don't know what I'd feel like without it.", theme_category: "self_worth", has_resolution: false },
-  { message_id: "live-4", humanised_text: "There are whole parts of my day that I perform for other people — how I look, how I sound, how okay I seem. I'm exhausted by the performance and I can't figure out how to stop.", theme_category: "self_worth", has_resolution: true, resolution_text: "Therapy helped me name it. Once I could see the performance clearly, I started choosing one small moment each day to just… not perform. It gets easier." },
-  { message_id: "live-5", humanised_text: "I said yes to something I didn't want to do and now I'm trapped in a version of my life that belongs to someone else's expectations.", theme_category: "family_pressure", has_resolution: false },
-];
-
 /** Demo thoughts per theme when API returns no data (e.g. unseeded Elasticsearch). */
 const DEMO_TOPIC_THOUGHTS: Record<string, ThoughtResponse[]> = {
   loneliness: [
@@ -258,13 +249,10 @@ export default function EchoApp() {
   const [promptThought, setPromptThought] = useState<LocalThought | null>(null);
 
   const [matchCount, setMatchCount] = useState(0);
-  const [liveMatchCount, setLiveMatchCount] = useState(0);
   const [similarThoughts, setSimilarThoughts] = useState<ThoughtResponse[]>([]);
   const [cardsVisible, setCardsVisible] = useState(0);
   const [countAnimDone, setCountAnimDone] = useState(false);
 
-  const seenThoughtIdsRef = useRef<Set<string>>(new Set());
-  const demoLivePoolRef = useRef<ThoughtResponse[]>([...LIVE_DEMO_POOL]);
 
   const [currentMessageId, setCurrentMessageId] = useState<string | null>(null);
   const [searchAfterCursor, setSearchAfterCursor] = useState<string[] | undefined>(undefined);
@@ -506,18 +494,10 @@ export default function EchoApp() {
       setCurrentThemeCategory(themeCategory);
       setQuietWin(findQuietWin(priorThoughts, themeCategory));
       setRecurrencePattern(findRecurrencePattern(priorThoughts, themeCategory));
-      setLiveMatchCount(initialCount);
       setResultsDataMode(initialMode);
       const deduped = Array.from(
         new Map(initialThoughts.map((t) => [t.message_id, t])).values()
       );
-      seenThoughtIdsRef.current = new Set(deduped.map((t) => t.message_id));
-      // Use theme-filtered demo thoughts so fallback cards are always on-topic
-      const themeDemoPool = (DEMO_TOPIC_THOUGHTS[themeCategory] ?? LIVE_DEMO_POOL.filter((t) => t.theme_category === themeCategory)).filter(
-        (t) => !seenThoughtIdsRef.current.has(t.message_id)
-      );
-      demoLivePoolRef.current = [...themeDemoPool];
-
       const [lettersResult, anchorsResult, statsResult] = await Promise.allSettled([
         getFutureLettersForTheme(themeCategory),
         getSavedAnchorsForTheme(themeCategory),
@@ -968,7 +948,6 @@ export default function EchoApp() {
           <div className="mx-auto max-w-xl">
             <CountReveal
               targetCount={matchCount}
-              liveCount={liveMatchCount}
               onAnimationComplete={() => setCountAnimDone(true)}
             />
 
