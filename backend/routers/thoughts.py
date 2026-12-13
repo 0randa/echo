@@ -32,8 +32,8 @@ from models.thought import (
     ThoughtSubmitRequest,
     ThoughtSubmitResult,
 )
+from routers.submissions import anonymise_submission, require_owner
 from services import ai, elastic, embeddings
-from services import anonymiser as anonymiser_service
 from services import auth as auth_service
 from services.ai import ClaudeAPIError, ClaudeRateLimitError
 
@@ -58,8 +58,8 @@ async def submit_thought(
 
     Flow:
     1. Receive raw thought text (NEVER persisted)
-    2. Anonymize with SLM 0.6B (strip PII, preserve emotion)
-    3. Humanize with Claude (anonymized text only)
+    2. Anonymize with local Qwen (strip PII, preserve emotion)
+    3. Humanize with NanoGPT (anonymized text only)
     4. Index in Elasticsearch with semantic embedding
     5. Find similar thoughts
     6. Return theme, match count, and first page of results
@@ -67,24 +67,7 @@ async def submit_thought(
     PRIVACY: text is discarded after anonymization. Only anonymized
     + humanized text is stored.
     """
-    # Step 1: Anonymize raw text — MUST be called first, raw text discarded after
-    try:
-        anonymized_text = await anonymiser_service.anonymize_text(request.text)
-    except anonymiser_service.OllamaConnectionError as err:
-        raise HTTPException(
-            status_code=503,
-            detail="Anonymization service unavailable. Please try again later.",
-        ) from err
-    except anonymiser_service.OllamaTimeoutError as err:
-        raise HTTPException(
-            status_code=503,
-            detail="Anonymization service timed out. Please try again later.",
-        ) from err
-    except anonymiser_service.OllamaResponseError as err:
-        raise HTTPException(
-            status_code=502,
-            detail="Anonymization service returned an invalid response.",
-        ) from err
+    anonymized_text = await anonymise_submission(request.text)
 
     # Step 2+3: Humanize AND classify in a single API call (saves one round-trip)
     try:

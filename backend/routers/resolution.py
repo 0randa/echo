@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from config import config
 from middleware.rate_limit import make_rate_limit_dependency
 from models.resolution import ResolutionResponse, ResolutionSubmit, ResolutionSubmitResponse
-from services import anonymiser as anonymiser_service
+from routers.submissions import anonymise_submission
 from services import elastic
 
 router = APIRouter(prefix="/resolution", tags=["resolution"])
@@ -39,24 +39,7 @@ async def submit_resolution(submission: ResolutionSubmit, _: None = Depends(reso
     PRIVACY: Raw resolution_text is anonymized immediately and never persisted.
     Anonymized version is stored verbatim and shown verbatim (NOT paraphrased).
     """
-    # Step 1: Anonymize resolution text — MUST be called first, raw text discarded after
-    try:
-        anonymized_text = await anonymiser_service.anonymize_text(submission.resolution_text)
-    except anonymiser_service.OllamaConnectionError as err:
-        raise HTTPException(
-            status_code=503,
-            detail="Anonymization service unavailable. Please try again later.",
-        ) from err
-    except anonymiser_service.OllamaTimeoutError as err:
-        raise HTTPException(
-            status_code=503,
-            detail="Anonymization service timed out. Please try again later.",
-        ) from err
-    except anonymiser_service.OllamaResponseError as err:
-        raise HTTPException(
-            status_code=502,
-            detail="Anonymization service returned an invalid response.",
-        ) from err
+    anonymized_text = await anonymise_submission(submission.resolution_text)
 
     # Step 2: Store anonymized resolution text in Elasticsearch
     stored = await elastic.store_resolution(
