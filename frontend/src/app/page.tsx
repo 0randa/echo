@@ -61,10 +61,6 @@ import {
 } from "@/lib/api";
 import { THEME_DISPLAY_LABELS, RISK_THEMES } from "@/lib/constants";
 import { useDeviceType } from "@/lib/hooks";
-import {
-  findRecurrencePattern,
-  type RecurrencePattern,
-} from "@/lib/recurrencePattern";
 
 import { EchoLogo } from "@/components/echo/EchoLogo";
 import { ThoughtInput } from "@/components/echo/ThoughtInput";
@@ -82,7 +78,6 @@ import { OnboardingScreen } from "@/components/echo/OnboardingScreen";
 import { AuthScreen } from "@/components/echo/AuthScreen";
 import { SafetyBanner } from "@/components/echo/SafetyBanner";
 import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
-import { RecurrencePatternBanner } from "@/components/echo/RecurrencePatternBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { ThemeResolutionAggregateBanner } from "@/components/echo/ThemeResolutionAggregateBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
@@ -233,8 +228,6 @@ export default function EchoApp() {
   const [, setPresenceDataMode] = useState<"live" | "demo">("live");
   const [currentThemeCategory, setCurrentThemeCategory] = useState<string | null>(null);
   const [futureLetterMatch, setFutureLetterMatch] = useState<FutureLetter | null>(null);
-  const [recurrencePattern, setRecurrencePattern] =
-    useState<RecurrencePattern | null>(null);
   const [themeResolutionStats, setThemeResolutionStats] =
     useState<ThemeCountSummary | null>(null);
   const [, setResultsDataMode] = useState<"live" | "demo" | null>(null);
@@ -415,7 +408,6 @@ export default function EchoApp() {
   const handleUnauthorized = useCallback(() => {
     clearKey();
     clearAllData();
-    setRecurrencePattern(null);
     setThemeResolutionStats(null);
     setResultsDataMode(null);
     setSavedAnchors([]);
@@ -433,11 +425,6 @@ export default function EchoApp() {
     setScreen("processing");
 
     const processingStart = Date.now();
-    const priorThoughts = thoughtHistory.map(({ theme_category, timestamp }: LocalThought) => ({
-      theme_category,
-      timestamp,
-    }));
-
     const showResults = async (
       themeCategory: string,
       initialCount: number,
@@ -445,7 +432,6 @@ export default function EchoApp() {
       initialMode: "live" | "demo"
     ) => {
       setCurrentThemeCategory(themeCategory);
-      setRecurrencePattern(findRecurrencePattern(priorThoughts, themeCategory));
       setResultsDataMode(initialMode);
       const deduped = Array.from(
         new Map(initialThoughts.map((t) => [t.message_id, t])).values()
@@ -658,7 +644,6 @@ export default function EchoApp() {
     }
     clearKey();
     clearAllData();
-    setRecurrencePattern(null);
     setThemeResolutionStats(null);
     setResultsDataMode(null);
     setSavedAnchors([]);
@@ -694,7 +679,6 @@ export default function EchoApp() {
     countAnimDone &&
     ((currentThemeCategory != null && RISK_THEMES.has(currentThemeCategory)) ||
       (themeResolutionStats?.resolution_count ?? 0) > 0 ||
-      recurrencePattern != null ||
       savedAnchors.length > 0 ||
       futureLetterMatch != null);
 
@@ -766,11 +750,6 @@ export default function EchoApp() {
                   }
                 />
               )}
-
-            {/* Recurrence pattern — local signal when the same theme keeps returning recently */}
-            {countAnimDone && recurrencePattern && (
-              <RecurrencePatternBanner pattern={recurrencePattern} />
-            )}
 
             {/* Saved anchors — advice lines the user chose to keep for this theme */}
             {countAnimDone && currentThemeCategory && savedAnchors.length > 0 && (
