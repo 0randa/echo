@@ -9,7 +9,6 @@ import type {
   AuthCredentials,
   AuthResponse,
   PaginatedThoughts,
-  PersonaConfig,
   ResolutionSubmit,
   ThoughtSubmitResult,
 } from "./types";
@@ -17,10 +16,7 @@ import { API_BASE_URL, CARDS_PER_PAGE } from "./constants";
 import { getJwt } from "./storage";
 
 class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string
-  ) {
+  constructor(public status: number, message: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -50,14 +46,11 @@ async function handleResponse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function submitThought(
-  rawText: string,
-  persona?: PersonaConfig
-): Promise<ThoughtSubmitResult> {
+export async function submitThought(rawText: string): Promise<ThoughtSubmitResult> {
   const response = await fetch(`${API_BASE_URL}/thoughts`, {
     method: "POST",
     headers: authHeaders(),
-    body: JSON.stringify({ text: rawText, persona }),
+    body: JSON.stringify({ text: rawText }),
   });
   return handleResponse<ThoughtSubmitResult>(response);
 }
@@ -73,16 +66,13 @@ export async function getSimilarThoughts(
   if (searchAfter) {
     params.set("search_after", JSON.stringify(searchAfter));
   }
-  const response = await fetch(
-    `${API_BASE_URL}/thoughts/similar?${params.toString()}`,
-    { headers: authHeaders() }
-  );
+  const response = await fetch(`${API_BASE_URL}/thoughts/similar?${params.toString()}`, {
+    headers: authHeaders(),
+  });
   return handleResponse<PaginatedThoughts>(response);
 }
 
-export async function submitResolution(
-  data: ResolutionSubmit
-): Promise<{ success: boolean }> {
+export async function submitResolution(data: ResolutionSubmit): Promise<{ success: boolean }> {
   const response = await fetch(`${API_BASE_URL}/resolution`, {
     method: "POST",
     headers: authHeaders(),
@@ -101,9 +91,7 @@ export async function getResolution(
   return handleResponse<{ resolution_text: string }>(response);
 }
 
-export async function register(
-  credentials: AuthCredentials
-): Promise<AuthResponse> {
+export async function register(credentials: AuthCredentials): Promise<AuthResponse> {
   const response = await fetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -112,9 +100,7 @@ export async function register(
   return handleResponse<AuthResponse>(response);
 }
 
-export async function login(
-  credentials: AuthCredentials
-): Promise<AuthResponse> {
+export async function login(credentials: AuthCredentials): Promise<AuthResponse> {
   const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -12,9 +12,8 @@
  * On first authenticated read of legacy plaintext data, we re-encrypt in place.
  */
 
-import type { LocalThought, FutureLetter, PresenceLevel, SavedAnchor, PersonaConfig } from "./types";
+import type { LocalThought, FutureLetter, PresenceLevel, SavedAnchor } from "./types";
 import { JWT_KEY, RESOLUTION_PROMPT_WEEKS, PRESENCE_THRESHOLDS, PROMPT_COOLDOWN_DAYS } from "./constants";
-import { DEFAULT_PERSONA, getSafePersona } from "./persona";
 import { getKey, encrypt, decrypt } from "./crypto";
 
 const THOUGHTS_KEY = "echo_thoughts";
@@ -92,7 +91,6 @@ export async function saveThought(
   themeCategory: string,
   matchCount?: number,
   anonymisedText?: string,
-  persona?: PersonaConfig
 ): Promise<void> {
   const thoughts = await readThoughts();
   thoughts.unshift({
@@ -103,7 +101,6 @@ export async function saveThought(
     timestamp: Date.now(),
     is_resolved: false,
     match_count: matchCount,
-    persona,
   });
   await writeThoughts(thoughts);
 }
@@ -161,25 +158,6 @@ export function getNotificationOptIn(): boolean {
 export function setNotificationOptIn(enabled: boolean): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(NOTIFICATION_OPT_IN_KEY, enabled ? "true" : "false");
-}
-
-/* ── Persona Customization ── */
-
-export function getPersona(): PersonaConfig {
-  if (typeof window === "undefined") return DEFAULT_PERSONA;
-  const raw = localStorage.getItem(PERSONA_KEY);
-  if (!raw) return DEFAULT_PERSONA;
-  try {
-    const parsed = JSON.parse(raw);
-    return getSafePersona(parsed);
-  } catch {
-    return DEFAULT_PERSONA;
-  }
-}
-
-export function setPersona(config: PersonaConfig): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(PERSONA_KEY, JSON.stringify(config));
 }
 
 /* ── Delayed prompt helpers ── */
