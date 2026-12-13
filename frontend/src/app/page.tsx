@@ -762,81 +762,9 @@ export default function EchoApp() {
     </>
   );
 
-  /* ══════════════════════════════════════════════════
-     Desktop layout — full width, sidebar menu
-     ══════════════════════════════════════════════════ */
-  if (isDesktop) {
-    return (
-      <div className="flex h-[100dvh] flex-col bg-echo-bg font-sans">
-        {/* Top bar — full width. Always in DOM when home/panel to prevent layout shift. */}
-        {showTopBar && (
-          <div className={`sticky top-0 z-40 flex items-center px-6 pt-4 pb-1 bg-echo-bg transition-opacity duration-300${isPanel ? " hidden" : ""}`}>
-            <HamburgerButton
-              isOpen={false}
-              onClick={() => setMenuOpen(true)}
-            />
-            <span className="mx-auto font-serif text-sm font-light tracking-[3px] text-echo-text-muted opacity-60">
-              echo
-            </span>
-          </div>
-        )}
-
-        {/* Content area — full width, centered where needed */}
-        <div className="relative flex flex-1 flex-col overflow-hidden">
-          {renderContent()}
-
-          {/* Thought input */}
-          <ThoughtInput
-            isOpen={inputOpen && screen === "home"}
-            value={thoughtText}
-            onChange={setThoughtText}
-            onSubmit={handleSubmitThought}
-            onClose={() => setInputOpen(false)}
-          />
-
-          {/* Bottom sheet */}
-          <BottomSheet
-            thought={bottomSheetThought}
-            onClose={() => setBottomSheetThought(null)}
-            onSaveAnchor={handleSaveAnchor}
-            isAnchorSaved={
-              bottomSheetThought
-                ? savedAnchorIds.has(bottomSheetThought.message_id)
-                : false
-            }
-          />
-
-          {/* Delayed opt-in prompt */}
-          <DelayedPromptSheet
-            thought={promptThought}
-            onDismiss={handlePromptDismiss}
-            onResolve={handlePromptResolve}
-          />
-        </div>
-
-        {/* Sidebar menu — slides from left, has its own close button */}
-        <AnimatePresence>
-          {menuOpen && (
-            <MenuOverlay
-              mode="sidebar"
-              onNavigate={(target) => {
-                setMenuOpen(false);
-                handleNavigate(target);
-              }}
-              onClose={() => setMenuOpen(false)}
-            />
-          )}
-        </AnimatePresence>
-      </div>
-    );
-  }
-
-  /* ══════════════════════════════════════════════════
-     Mobile layout
-     ══════════════════════════════════════════════════ */
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-echo-bg font-sans">
-      <div className="relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-echo-bg">
+      <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-echo-bg">
         {/* Grain texture */}
         <div
           className="pointer-events-none absolute inset-0 z-[150]"
@@ -845,26 +773,27 @@ export default function EchoApp() {
           }}
         />
 
-        {/* Top bar — always in DOM when home or panel to prevent layout shift on transition */}
         {showTopBar && (
-          <div className={`sticky top-0 z-40 flex items-center px-4 pt-3 pb-1 bg-echo-bg transition-opacity duration-300${isPanel ? " hidden" : ""}`}>
+          <div className={`sticky top-0 z-40 flex items-center px-4 pt-3 pb-1 bg-echo-bg `}>
             <HamburgerButton
               isOpen={menuOpen}
               onClick={() => setMenuOpen((prev: boolean) => !prev)}
             />
-            <div className="flex-1" />
+
+            {isDesktop && (
+              <span className="absolute left-1/2 -translate-x-1/2 font-serif text-sm tracking-[3px] text-echo-text-muted">
+                echo
+              </span>
+            )}
           </div>
         )}
 
-        {/* Mobile fullscreen menu */}
+
         <AnimatePresence>
           {menuOpen && (
             <MenuOverlay
-              mode="fullscreen"
-              onNavigate={(target) => {
-                setMenuOpen(false);
-                handleNavigate(target);
-              }}
+              mode={isDesktop ? "sidebar" : "fullscreen"}
+              onNavigate={setScreen}
               onClose={() => setMenuOpen(false)}
             />
           )}
