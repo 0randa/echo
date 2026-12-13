@@ -13,9 +13,7 @@ import type {
   LocalThought,
   SavedAnchor,
 } from "@/lib/types";
-import {
-  PROCESSING_MIN_DURATION_MS,
-} from "@/lib/constants";
+import { PROCESSING_MIN_DURATION_MS } from "@/lib/constants";
 import {
   saveThought,
   getThoughtHistory,
@@ -86,33 +84,30 @@ export default function EchoApp() {
   const [inputOpen, setInputOpen] = useState(false);
   const [thoughtText, setThoughtText] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [bottomSheetThought, setBottomSheetThought] =
-    useState<ThoughtResponse | null>(null);
+  const [bottomSheetThought, setBottomSheetThought] = useState<ThoughtResponse | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => getNotificationOptIn());
   const [promptThought, setPromptThought] = useState<LocalThought | null>(null);
 
   const [matchCount, setMatchCount] = useState(0);
   const [similarThoughts, setSimilarThoughts] = useState<ThoughtResponse[]>([]);
   const [countAnimDone, setCountAnimDone] = useState(false);
-
-
   const [currentMessageId, setCurrentMessageId] = useState<string | null>(null);
   const [searchAfterCursor, setSearchAfterCursor] = useState<string[] | undefined>(undefined);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  const [submitError, setSubmitError] = useState(false);
-  const [notice, setNotice] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [userEmail, setUserEmail] = useState("");
 
   const [thoughtHistory, setThoughtHistory] = useState<LocalThought[]>([]);
   const [presenceCount, setPresenceCount] = useState(0);
-  const [demoPresence, setDemoPresence] = useState(false);
   const [currentThemeCategory, setCurrentThemeCategory] = useState<string | null>(null);
   const [futureLetterMatch, setFutureLetterMatch] = useState<FutureLetter | null>(null);
   const [savedAnchors, setSavedAnchors] = useState<SavedAnchor[]>([]);
 
+  const [submitError, setSubmitError] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [demoPresence, setDemoPresence] = useState(false);
 
   useEffect(() => {
     // A saved token cannot unlock the password-derived, memory-only history key.
@@ -389,14 +384,7 @@ export default function EchoApp() {
     setNotificationsEnabled(false);
   }
 
-  const handleNavigate = useCallback((target: AppScreen) => {
-    setScreen(target);
-  }, []);
-
-  const handleBackToHome = useCallback(() => {
-    setScreen("home");
-  }, []);
-
+  const handleBackToHome = () => setScreen("home");
   const handlePromptDismiss = useCallback(() => {
     setPromptThought(null);
   }, []);
@@ -409,11 +397,8 @@ export default function EchoApp() {
     [handleResolve]
   );
 
-  const isMainScreen = screen === "home" || screen === "results";
-  const PANEL_SCREENS: AppScreen[] = ["thoughts", "account", "about", "privacy"];
-  const isPanel = PANEL_SCREENS.includes(screen);
-  const showTopBar = isMainScreen;
-
+  const isPanel = ["thoughts", "account", "about", "privacy"].includes(screen);
+  const showTopBar = screen === "home" || screen === "results";
   const PANEL_TRANSITION = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   const PANEL_VARIANTS = {
     initial: { x: "100%" },
@@ -421,23 +406,15 @@ export default function EchoApp() {
     exit: { x: "100%" },
   };
 
-  /* ── Shared content renderer ── */
-  const renderContent = () => (
+  const content = (
     <>
       {/* ── Full-screen non-panel flows ── */}
       {screen === "onboarding" && (
-        <OnboardingScreen
-          onComplete={handleOnboardingComplete}
-          onSkip={handleOnboardingComplete}
-        />
+        <OnboardingScreen onComplete={handleOnboardingComplete} onSkip={handleOnboardingComplete} />
       )}
 
       {screen === "auth" && (
-        <AuthScreen
-          onAuth={handleAuth}
-          isLoading={authLoading}
-          error={authError}
-        />
+        <AuthScreen onAuth={handleAuth} isLoading={authLoading} error={authError} />
       )}
 
       {screen === "processing" && <ProcessingScreen />}
@@ -538,9 +515,9 @@ export default function EchoApp() {
 
       {/* ── Panel overlays — slide in from right over home ── */}
       <AnimatePresence>
-        {screen === "thoughts" && (
+        {isPanel && (
           <motion.div
-            key="thoughts"
+            key={screen}
             className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
             variants={PANEL_VARIANTS}
             initial="initial"
@@ -548,71 +525,34 @@ export default function EchoApp() {
             exit="exit"
             transition={PANEL_TRANSITION}
           >
-            <HistoryPanel
-              thoughts={thoughtHistory}
-              onBack={handleBackToHome}
-              onResolve={handleResolve}
-              onSaveFutureLetter={handleSaveFutureLetter}
-              onDelete={handleDeleteThought}
-            />
+            {screen === "thoughts" && (
+              <HistoryPanel
+                thoughts={thoughtHistory}
+                onBack={handleBackToHome}
+                onResolve={handleResolve}
+                onSaveFutureLetter={handleSaveFutureLetter}
+                onDelete={handleDeleteThought}
+              />
+            )}
+            {screen === "account" && (
+              <AccountPanel
+                email={userEmail}
+                onBack={handleBackToHome}
+                onDeleteAccount={handleDeleteAccount}
+                onToggleNotifications={(enabled) => {
+                  setNotificationsEnabled(enabled);
+                  setNotificationOptIn(enabled);
+                }}
+                notificationsEnabled={notificationsEnabled}
+              />
+            )}
+            {screen === "about" && <AboutPanel onBack={handleBackToHome} onNavigate={setScreen} />}
+            {screen === "privacy" && <PrivacyPanel onBack={() => setScreen("about")} />}
           </motion.div>
         )}
-
-        {screen === "account" && (
-          <motion.div
-            key="account"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <AccountPanel
-              email={userEmail}
-              onBack={handleBackToHome}
-              onDeleteAccount={handleDeleteAccount}
-              onToggleNotifications={(enabled) => {
-                setNotificationsEnabled(enabled);
-                setNotificationOptIn(enabled);
-              }}
-              notificationsEnabled={notificationsEnabled}
-            />
-          </motion.div>
-        )}
-
-        {screen === "about" && (
-          <motion.div
-            key="about"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <AboutPanel onBack={handleBackToHome} onNavigate={handleNavigate} />
-          </motion.div>
-        )}
-
-        {screen === "privacy" && (
-          <motion.div
-            key="privacy"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <PrivacyPanel onBack={() => handleNavigate("about")} />
-          </motion.div>
-        )}
-
       </AnimatePresence>
     </>
   );
-
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-echo-bg font-sans">
       <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-echo-bg">
@@ -639,7 +579,6 @@ export default function EchoApp() {
           </div>
         )}
 
-
         <AnimatePresence>
           {menuOpen && (
             <MenuOverlay
@@ -651,7 +590,7 @@ export default function EchoApp() {
         </AnimatePresence>
 
         {/* Content */}
-        {renderContent()}
+        {content}
 
         {notice && (
           <button
@@ -662,7 +601,6 @@ export default function EchoApp() {
             {notice} ×
           </button>
         )}
-
         {/* Thought input */}
         <ThoughtInput
           isOpen={inputOpen && screen === "home"}
