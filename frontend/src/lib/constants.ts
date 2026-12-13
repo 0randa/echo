@@ -1,5 +1,4 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
 export const MAX_THOUGHT_LENGTH = 280;
 export const MAX_RESOLUTION_LENGTH = 500;
@@ -12,9 +11,6 @@ export const JWT_EXPIRY_DAYS = 7;
 // Minimum time to show the processing screen (don't make users wait longer than needed)
 export const PROCESSING_MIN_DURATION_MS = 3600;
 export const COUNT_ANIMATION_DURATION_MS = 1800;
-export const COUNT_UPDATE_DURATION_MS = 600;
-export const CARD_STAGGER_DELAY_MS = 80;
-export const POLL_INTERVAL_MS = 5000;
 
 export const RESOLUTION_PROMPT_WEEKS = 3;
 
@@ -172,10 +168,7 @@ export const RISK_KEYWORD_PATTERNS: {
  * matching. Returns the first matching risk theme, or the provided
  * fallback theme if no risk patterns match.
  */
-export function inferThemeFromText(
-  rawText: string,
-  fallbackTheme: string = "self_worth"
-): string {
+export function inferThemeFromText(rawText: string, fallbackTheme: string = "self_worth"): string {
   for (const { theme, patterns } of RISK_KEYWORD_PATTERNS) {
     for (const pattern of patterns) {
       if (pattern.test(rawText)) {
@@ -186,21 +179,6 @@ export function inferThemeFromText(
   return fallbackTheme;
 }
 
-/**
- * Pre-seeded Future You letter for demo mode. Injected into
- * localStorage when the backend is unavailable and the user's
- * thought matches the "self_worth" theme.
- */
-export const DEMO_FUTURE_LETTER = {
-  message_id: "demo-seed-letter",
-  theme_category: "self_worth",
-  letter_text:
-    "Hey — I know you're comparing yourself again. Remember last time? " +
-    "It passed. You started writing down what you actually did well, and " +
-    "the comparison lost its power. You're not behind. You're on your own path.",
-  timestamp: Date.now() - 21 * 24 * 60 * 60 * 1000,
-} as const;
-
 export const SAFETY_RESOURCES = {
   heading: "You're not alone — and help is available",
   body: "If you or someone you know is in immediate danger, please reach out.",
@@ -208,15 +186,14 @@ export const SAFETY_RESOURCES = {
     { label: "Lifeline (AU)", value: "13 11 14", type: "phone" as const },
     { label: "Crisis Text Line", value: "Text HOME to 741741", type: "text" as const },
     { label: "Beyond Blue (AU)", value: "1300 22 4636", type: "phone" as const },
-    { label: "International Association for Suicide Prevention", value: "https://www.iasp.info/resources/Crisis_Centres/", type: "url" as const },
+    {
+      label: "International Association for Suicide Prevention",
+      value: "https://www.iasp.info/resources/Crisis_Centres/",
+      type: "url" as const,
+    },
   ],
 } as const;
 
-/**
- * Human-readable labels for theme categories. Used for "topics surrounding
- * the page" and any UI that shows theme names. Kept in sync with backend
- * theme categories.
- */
 export const THEME_DISPLAY_LABELS: Record<string, string> = {
   work_stress: "work stress",
   anxiety: "anxiety",
@@ -235,19 +212,3 @@ export const THEME_DISPLAY_LABELS: Record<string, string> = {
   relationship_loss: "relationship loss",
   other: "other",
 };
-
-/** Topics for surrounding bubbles: theme key (API) + display label. Non-risk only. */
-export const SURROUNDING_TOPICS: { themeKey: string; label: string }[] = [
-  { themeKey: "work_stress", label: "work stress" },
-  { themeKey: "anxiety", label: "anxiety" },
-  { themeKey: "loneliness", label: "loneliness" },
-  { themeKey: "relationship_conflict", label: "relationship conflict" },
-  { themeKey: "self_worth", label: "self worth" },
-  { themeKey: "grief", label: "grief" },
-  { themeKey: "family_pressure", label: "family pressure" },
-  { themeKey: "burnout", label: "burnout" },
-  { themeKey: "fear_of_failure", label: "fear of failure" },
-  { themeKey: "social_anxiety", label: "social anxiety" },
-  { themeKey: "comparison", label: "comparison" },
-  { themeKey: "falling_behind", label: "falling behind" },
-];

@@ -98,7 +98,6 @@ export default function EchoApp() {
 
   const [currentMessageId, setCurrentMessageId] = useState<string | null>(null);
   const [searchAfterCursor, setSearchAfterCursor] = useState<string[] | undefined>(undefined);
-  const [hasMoreThoughts, setHasMoreThoughts] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const [submitError, setSubmitError] = useState(false);
@@ -222,59 +221,35 @@ export default function EchoApp() {
     setScreen("auth");
   }
 
-  const handleSubmitThought = useCallback(async () => {
+  async function handleSubmitThought() {
     if (!thoughtText.trim()) return;
-
     hapticTap();
-    setSubmitError(false);
-    const rawText = thoughtText;
     setInputOpen(false);
+    setSubmitError(false);
+    setNotice("");
     setScreen("processing");
-
-    const processingStart = Date.now();
-    const showResults = async (
-      themeCategory: string,
-      initialCount: number,
-      initialThoughts: ThoughtResponse[],
-    ) => {
-      setCurrentThemeCategory(themeCategory);
-      const deduped = Array.from(
-        new Map(initialThoughts.map((t) => [t.message_id, t])).values()
-      );
-      const [lettersResult, anchorsResult] = await Promise.allSettled([
-        getFutureLettersForTheme(themeCategory),
-        getSavedAnchorsForTheme(themeCategory),
-      ]);
-      setFutureLetterMatch(
-        lettersResult.status === "fulfilled" && lettersResult.value.length > 0
-          ? lettersResult.value[0]
-          : null
-      );
-      setSavedAnchors(
-        anchorsResult.status === "fulfilled" ? anchorsResult.value : []
-      );
-
-      // Set count + thoughts in the same batch as setScreen("results") so
-      // CountReveal always mounts with the correct targetCount (not 0).
-      setSimilarThoughts(deduped);
-      setMatchCount(initialCount);
-      setCountAnimDone(false);
-      setScreen("results");
-    };
-
+    const breathing = new Promise((resolve) => setTimeout(resolve, PROCESSING_MIN_DURATION_MS));
     try {
-      const result = await submitThought(rawText);
-      await saveThought(result.message_id, rawText, result.theme_category, result.match_count, result.anonymised_text);
-      setMatchCount(result.match_count);
-      setSimilarThoughts(result.similar_thoughts);
-      setCurrentMessageId(result.message_id);
-      setSearchAfterCursor(result.search_after);
-      setHasMoreThoughts(result.search_after != null);
-
-      const elapsed = Date.now() - processingStart;
-      const remainingDelay = Math.max(0, PROCESSING_MIN_DURATION_MS - elapsed);
-
-      setTimeout(() => showResults(result.theme_category, result.match_count, result.similar_thoughts), remainingDelay);
+      const result = await submitThought(thoughtText);
+      const { message_id, theme_category, match_count, similar_thoughts, search_after } = result;
+      const [saved, letters, anchors] = await Promise.allSettled([
+        saveThought(message_id, thoughtText, theme_category, match_count, result.anonymised_text),
+        getFutureLettersForTheme(theme_category),
+        getSavedAnchorsForTheme(theme_category),
+        breathing,
+      ]);
+      if (saved.status === "fulfilled") refreshHistory();
+      else setNotice("Shared, but this device couldn’t save a history entry.");
+      setFutureLetterMatch(letters.status === "fulfilled" ? letters.value[0] ?? null : null);
+      setSavedAnchors(anchors.status === "fulfilled" ? anchors.value : []);
+      setCurrentMessageId(message_id);
+      setCurrentThemeCategory(theme_category);
+      setMatchCount(match_count);
+      setSimilarThoughts(similar_thoughts);
+      setSearchAfterCursor(search_after);
+      setCountAnimDone(false);
+      setThoughtText("");
+      setScreen("results");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         endSession();
@@ -284,15 +259,11 @@ export default function EchoApp() {
       setSubmitError(true);
       setScreen("home");
       setInputOpen(true);
-      return;
     }
+  }
 
-    setThoughtText("");
-    refreshHistory();
-  }, [thoughtText, thoughtHistory, refreshHistory]);
-
-  const loadMoreThoughts = useCallback(async () => {
-    if (!currentMessageId || isLoadingMore || !hasMoreThoughts) return;
+  async function loadMoreThoughts() {
+    if (!currentMessageId || isLoadingMore || !searchAfterCursor) return;
 
     setIsLoadingMore(true);
     try {
@@ -303,17 +274,13 @@ export default function EchoApp() {
         return [...prev, ...fresh];
       });
       setSearchAfterCursor(result.search_after);
-      setHasMoreThoughts(result.search_after != null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        endSession();
-        setAuthError("Your session has expired. Please sign in again.");
-      }
-      /* Keep existing thoughts on other errors */
+    } catch {
+      setNotice("Couldn’t load more matches.");
+      setSearchAfterCursor(undefined);
     } finally {
       setIsLoadingMore(false);
     }
-  }, [currentMessageId, isLoadingMore, hasMoreThoughts, searchAfterCursor]);
+  }
 
   const handleCardTap = useCallback(async (thought: ThoughtResponse) => {
     if (thought.has_resolution && !thought.resolution_text) {
@@ -514,7 +481,7 @@ export default function EchoApp() {
                 thoughts={similarThoughts}
                 onCardTap={handleCardTap}
                 onLoadMore={loadMoreThoughts}
-                hasMore={hasMoreThoughts}
+                hasMore={!!searchAfterCursor}
                 isLoadingMore={isLoadingMore}
               />
             )}
