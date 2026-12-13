@@ -383,3 +383,29 @@ class TestGetSimilarThoughtsContract:
         assert response.status_code == 422
         data = response.json()
         assert "detail" in data
+
+
+def test_only_owner_can_delete_shared_thought(client, mock_es_client):
+    from services.auth import create_access_token
+
+    owner = {"Authorization": f"Bearer {create_access_token('owner')}"}
+    other = {"Authorization": f"Bearer {create_access_token('other')}"}
+    response = client.post("/api/v1/thoughts", json={"text": "sample"}, headers=owner)
+    assert response.status_code == 200
+    path = "/api/v1/thoughts/" + response.json()["message_id"]
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=other).status_code == 404
+    mock_es_client.delete.assert_not_called()
+    assert client.delete(path, headers=owner).status_code == 200
+    assert mock_es_client.delete.await_count == 2
+
+
+def test_only_owner_can_share_advice(client, owner_headers):
+    from services.auth import create_access_token
+    from tests.conftest import SEEDED_MESSAGE_ID
+
+    data = {"message_id": SEEDED_MESSAGE_ID, "resolution_text": "sample"}
+    other = {"Authorization": f"Bearer {create_access_token('other')}"}
+    assert client.post("/api/v1/resolution", json=data).status_code == 401
+    assert client.post("/api/v1/resolution", json=data, headers=other).status_code == 404
+    assert client.post("/api/v1/resolution", json=data, headers=owner_headers).status_code == 200

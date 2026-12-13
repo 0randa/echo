@@ -24,7 +24,7 @@ import logging
 from datetime import date, timedelta
 from typing import Any
 
-from elasticsearch import AsyncElasticsearch, TransportError
+from elasticsearch import AsyncElasticsearch, NotFoundError, TransportError
 
 from config import config
 
@@ -199,25 +199,13 @@ async def delete_thought(message_id: str) -> bool:
         logger.error("Elasticsearch client not initialized")
         return False
 
-    try:
-        await _es_client.delete(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            id=message_id,
-            refresh="true",
-        )
-    except Exception as exc:
-        logger.warning(f"Failed to delete thought {message_id} (may not exist): {exc}")
-
-    # Best-effort: also remove any linked resolution
-    try:
-        await _es_client.delete(
-            index=config.ELASTIC_RESOLUTIONS_INDEX,
-            id=message_id,
-            refresh="true",
-        )
-    except Exception:
-        pass  # resolution may not exist
-
+    for index in (config.ELASTIC_RESOLUTIONS_INDEX, config.ELASTIC_THOUGHTS_INDEX):
+        try:
+            await _es_client.delete(index=index, id=message_id, refresh="true")
+        except NotFoundError:
+            continue
+        except Exception:
+            return False
     return True
 
 

@@ -34,7 +34,7 @@ from models.thought import (
 from routers.submissions import anonymise_submission, require_owner
 from services import ai, elastic, embeddings
 from services import auth as auth_service
-from services.ai import ClaudeAPIError, ClaudeRateLimitError
+from services.ai import ClaudeRateLimitError
 
 router = APIRouter(prefix="/thoughts", tags=["thoughts"])
 
@@ -75,7 +75,7 @@ async def submit_thought(
             status_code=429,
             detail="Service is temporarily busy. Please try again in a moment.",
         ) from err
-    except (ClaudeAPIError, Exception) as err:
+    except Exception as err:
         raise HTTPException(
             status_code=502,
             detail="Humanization service failed. Please try again later.",
@@ -141,44 +141,13 @@ async def delete_thought(
     http_request: Request,
     db: AsyncSession = Depends(get_async_db),
 ):
-    """
-    Delete a thought from Elasticsearch and remove account linkage.
-
-    Requires authentication. The client holds the message_id in localStorage
-    (only the submitting user knows their own message_ids).
-
-    PRIVACY: Removes the anonymised thought from Elastic and the
-    account → message_id mapping from the database.
-    """
-    from sqlalchemy import delete as sa_delete
-
-    authorization = http_request.headers.get("Authorization", "")
-    token = authorization[len("Bearer "):] if authorization.startswith("Bearer ") else ""
-    logger.info(f"DELETE /thoughts/{message_id} — token length: {len(token)}, repr tail: {repr(token[-20:]) if token else 'EMPTY'}")
-    if not token:
-        raise HTTPException(status_code=401, detail="Authentication required.")
-    account_id = auth_service.decode_access_token(token)
-    logger.info(f"DELETE /thoughts/{message_id} — decoded account_id: {account_id}")
-    if not account_id:
-        raise HTTPException(status_code=401, detail="Invalid or expired token.")
-
-    # Delete from Elasticsearch
-    deleted = await elastic.delete_thought(message_id)
-    if not deleted:
-        raise HTTPException(status_code=404, detail="Thought not found.")
-
-    # Clean up account → message linkage if it exists
-    try:
-        await db.execute(
-            sa_delete(MessageTheme).where(
-                MessageTheme.account_id == account_id,
-                MessageTheme.message_id == message_id,
-            )
-        )
-        await db.commit()
-    except Exception:
+    """Only the account linked at submission may delete a shared thought."""
+    link = await require_owner(http_request, db, message_id)
+    if not await elastic.delete_thought(message_id):
         await db.rollback()
-
+        raise HTTPException(status_code=503, detail="Could not delete thought.")
+    await db.delete(link)
+    await db.commit()
     return {"deleted": True}
 
 
