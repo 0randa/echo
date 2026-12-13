@@ -57,7 +57,7 @@ import {
   getThemeAggregates,
   ApiError,
 } from "@/lib/api";
-import { THEME_DISPLAY_LABELS, RISK_THEMES } from "@/lib/constants";
+import { THEME_DISPLAY_LABELS } from "@/lib/constants";
 import { useDeviceType } from "@/lib/hooks";
 
 import { EchoLogo } from "@/components/echo/EchoLogo";
@@ -171,7 +171,6 @@ export default function EchoApp() {
   const [savedAnchors, setSavedAnchors] = useState<SavedAnchor[]>([]);
   const [savedAnchorIds, setSavedAnchorIds] = useState<Set<string>>(new Set());
 
-  const [adviceFirstOnly, setAdviceFirstOnly] = useState(false);
 
   const refreshSavedAnchorIds = useCallback(() => {
     getAllSavedAnchors().then((anchors) => {
@@ -594,16 +593,6 @@ export default function EchoApp() {
     [handleResolve]
   );
 
-  const visibleResultThoughts = adviceFirstOnly
-    ? similarThoughts.filter((thought: ThoughtResponse) => thought.has_resolution)
-    : similarThoughts;
-
-  const hasSupportSection =
-    countAnimDone &&
-    ((currentThemeCategory != null && RISK_THEMES.has(currentThemeCategory)) ||
-      savedAnchors.length > 0 ||
-      futureLetterMatch != null);
-
   const isMainScreen = screen === "home" || screen === "results";
   const PANEL_SCREENS: AppScreen[] = ["thoughts", "account", "about", "privacy"];
   const isPanel = PANEL_SCREENS.includes(screen);
@@ -645,16 +634,6 @@ export default function EchoApp() {
               onAnimationComplete={() => setCountAnimDone(true)}
             />
 
-
-
-            {hasSupportSection && (
-              <div className="mb-3 px-4">
-                <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-echo-text-muted">
-                  For you right now
-                </p>
-              </div>
-            )}
-
             {/* Guardrails of Care — safety resources for risk themes */}
             {countAnimDone && currentThemeCategory && (
               <SafetyBanner themeCategory={currentThemeCategory} />
@@ -672,63 +651,18 @@ export default function EchoApp() {
             )}
 
             {/* Future You — letter from past self on matching theme */}
-            {countAnimDone && futureLetterMatch && (
-              <FutureYouBanner letter={futureLetterMatch} />
-            )}
+            {countAnimDone && futureLetterMatch && <FutureYouBanner letter={futureLetterMatch} />}
 
-            {/* Advice-first toggle — filter to cards with resolutions */}
-            {countAnimDone && (
-              <div className="mb-3 px-4">
-                <div className="rounded-[18px] bg-white dark:bg-[#2C2825] p-4 shadow-[0_1px_12px_rgba(44,40,37,0.05)]">
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-[14px] font-normal text-echo-text">
-                      Show only what helped
-                    </span>
-                    <button
-                      onClick={() => setAdviceFirstOnly((v) => !v)}
-                      className={`relative h-[28px] w-[52px] shrink-0 rounded-full border-0 transition-colors duration-200 ease-out touch-manipulation ${adviceFirstOnly
-                        ? "bg-echo-accent shadow-[0_0_0_2px_rgba(200,133,108,0.25)]"
-                        : "bg-echo-text-muted/30"
-                        }`}
-                      role="switch"
-                      aria-checked={adviceFirstOnly}
-                      aria-label="Show only cards with what helped"
-                    >
-                      <span
-                        className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_6px_rgba(44,40,37,0.15)] transition-all duration-200 ease-out ${adviceFirstOnly ? "left-[22px]" : "left-1"
-                          }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {countAnimDone && adviceFirstOnly && visibleResultThoughts.length === 0 && (
-              <div className="mb-4 px-4">
-                <div className="rounded-[18px] bg-white dark:bg-[#2C2825] p-4 shadow-[0_1px_12px_rgba(44,40,37,0.05)]">
-                  <p className="text-[14px] font-normal text-echo-text">
-                    No one in this space has shared what helped yet.
-                  </p>
-                  <p className="mt-1.5 text-[12.5px] font-light leading-relaxed text-echo-text-muted">
-                    You can switch the filter off to read nearby thoughts, or keep checking back as more people share.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {countAnimDone && visibleResultThoughts.length === 0 && (
+            {countAnimDone && similarThoughts.length === 0 && (
               <div className="px-4 py-10 text-center">
                 <p className="text-[14px] font-light text-echo-text-soft">
-                  {adviceFirstOnly
-                    ? "No one has shared what helped yet in this set. Turn off the filter to see all thoughts."
-                    : "No similar thoughts yet."}
+                  No similar thoughts yet.
                 </p>
               </div>
             )}
-            {countAnimDone && visibleResultThoughts.length > 0 && (
+            {countAnimDone && similarThoughts.length > 0 && (
               <ThoughtCardList
-                thoughts={visibleResultThoughts}
+                thoughts={similarThoughts}
                 visibleCount={cardsVisible}
                 onCardTap={handleCardTap}
                 onLoadMore={loadMoreThoughts}
