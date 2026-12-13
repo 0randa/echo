@@ -83,26 +83,10 @@
   --color-echo-privacy-red: var(--echo-privacy-red);
   --color-echo-privacy-amber: var(--echo-privacy-amber);
 
-  --color-echo-graph-overlay-bg: var(--echo-graph-overlay-bg);
-  --color-echo-graph-overlay-border: var(--echo-graph-overlay-border);
-  --color-echo-graph-overlay-text: var(--echo-graph-overlay-text);
-  --color-echo-graph-overlay-muted: var(--echo-graph-overlay-muted);
-  --color-echo-graph-overlay-divider: var(--echo-graph-overlay-divider);
-  --color-echo-graph-overlay-card-bg: var(--echo-graph-overlay-card-bg);
-  --color-echo-graph-overlay-hover: var(--echo-graph-overlay-hover);
-  --color-echo-graph-overlay-hover-btn: var(--echo-graph-overlay-hover-btn);
-  --color-echo-graph-overlay-link: var(--echo-graph-overlay-link);
 
   --color-echo-header-blur: var(--echo-header-blur);
   --color-echo-toggle-off: var(--echo-toggle-off);
 
-  --color-echo-graph-bg: var(--echo-graph-bg);
-  --color-echo-graph-header-from: var(--echo-graph-header-from);
-  --color-echo-graph-header-via: var(--echo-graph-header-via);
-  --color-echo-graph-text: var(--echo-graph-text);
-  --color-echo-graph-text-soft: var(--echo-graph-text-soft);
-  --color-echo-graph-btn-hover: var(--echo-graph-btn-hover);
-  --color-echo-graph-loading: var(--echo-graph-loading);
 }
 
 :root {
@@ -183,15 +167,6 @@
   --echo-privacy-amber: #F57C00;
 
   /* Graph overlay (tooltip / detail card) */
-  --echo-graph-overlay-bg: #f5f3f0;
-  --echo-graph-overlay-border: #8880a0;
-  --echo-graph-overlay-text: #1a1a2e;
-  --echo-graph-overlay-muted: #5a5470;
-  --echo-graph-overlay-divider: #d5d0c8;
-  --echo-graph-overlay-card-bg: #eae7e2;
-  --echo-graph-overlay-hover: #ddd9d2;
-  --echo-graph-overlay-hover-btn: #e8e5e0;
-  --echo-graph-overlay-link: #6a6488;
 
   /* Sticky header blur bg */
   --echo-header-blur: rgba(250, 247, 242, 0.88);
@@ -200,16 +175,6 @@
   --echo-toggle-off: #D0CBC5;
 
   /* Graph canvas */
-  --echo-graph-bg: #F5F0EB;
-  --echo-graph-header-from: #F5F0EB;
-  --echo-graph-header-via: rgba(245, 240, 235, 0.8);
-  --echo-graph-text: #2C2825;
-  --echo-graph-text-soft: #7A706A;
-  --echo-graph-btn-hover: rgba(44, 40, 37, 0.1);
-  --echo-graph-edge: rgba(80, 75, 70, 0.55);
-  --echo-graph-edge-cross: rgba(80, 75, 70, 0.35);
-  --echo-graph-cluster-alpha: 20;
-  --echo-graph-loading: rgba(44, 40, 37, 0.35);
 }
 
 .dark {
@@ -289,15 +254,6 @@
   --echo-privacy-amber: #E8A050;
 
   /* Graph overlay (tooltip / detail card) */
-  --echo-graph-overlay-bg: #252220;
-  --echo-graph-overlay-border: #5A5470;
-  --echo-graph-overlay-text: #E8E2DC;
-  --echo-graph-overlay-muted: #9A90B0;
-  --echo-graph-overlay-divider: #3A3533;
-  --echo-graph-overlay-card-bg: #2E2A27;
-  --echo-graph-overlay-hover: #3A3533;
-  --echo-graph-overlay-hover-btn: #3A3533;
-  --echo-graph-overlay-link: #A098C0;
 
   /* Sticky header blur bg */
   --echo-header-blur: rgba(26, 24, 22, 0.88);
@@ -306,16 +262,6 @@
   --echo-toggle-off: #4A4540;
 
   /* Graph canvas */
-  --echo-graph-bg: #1a1a2e;
-  --echo-graph-header-from: #1a1a2e;
-  --echo-graph-header-via: rgba(26, 26, 46, 0.8);
-  --echo-graph-text: #FFFFFF;
-  --echo-graph-text-soft: #FFFFFF;
-  --echo-graph-btn-hover: rgba(255, 255, 255, 0.15);
-  --echo-graph-edge: rgba(200, 200, 220, 0.15);
-  --echo-graph-edge-cross: rgba(200, 200, 220, 0.06);
-  --echo-graph-cluster-alpha: 18;
-  --echo-graph-loading: rgba(255, 255, 255, 0.4);
 }
 
 .touch-manipulation {

@@ -8,7 +8,6 @@
 import type {
   AuthCredentials,
   AuthResponse,
-  GraphData,
   PaginatedThoughts,
   PersonaConfig,
   ResolutionSubmit,
@@ -220,30 +219,6 @@ export async function getThemeCount(
   const isDemo = response.headers.get("x-echo-demo") === "true";
   const summary = await handleResponse<ThemeCountSummary>(response);
   return { ...summary, isDemo };
-}
-
-export async function getGraphData(): Promise<GraphData> {
-  const response = await fetch(`${API_BASE_URL}/thoughts/graph`, {
-    headers: authHeaders(),
-    cache: "no-store",
-  });
-  return handleResponse<GraphData>(response);
-}
-
-export async function getAnonymiserMode(): Promise<{ mode: string }> {
-  const response = await fetch(`${API_BASE_URL}/admin/anonymiser/mode`, {
-    headers: authHeaders(),
-  });
-  return handleResponse<{ mode: string }>(response);
-}
-
-export async function setAnonymiserMode(mode: "ollama" | "nanogpt"): Promise<{ mode: string }> {
-  const response = await fetch(`${API_BASE_URL}/admin/anonymiser/mode`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({ mode }),
-  });
-  return handleResponse<{ mode: string }>(response);
 }
 
 export { ApiError };

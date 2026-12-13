@@ -71,31 +71,11 @@ export interface AuthCredentials {
 export interface AuthResponse {
   access_token: string;
   token_type: string;
-  is_admin?: boolean;
 }
 
 export interface ResolutionSubmit {
   message_id: string;
   resolution_text: string;
-}
-
-export interface GraphNode {
-  message_id: string;
-  humanised_text: string;
-  theme_category: string;
-  timestamp_week: string;
-  has_resolution: boolean;
-}
-
-export interface GraphEdge {
-  source: string;
-  target: string;
-  similarity: number;
-}
-
-export interface GraphData {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
 }
 
 export type AppScreen =
@@ -106,9 +86,6 @@ export type AppScreen =
   | "results"
   | "topic"
   | "thoughts"
-  | "trends"
-  | "weeklyThemes"
-  | "graph"
   | "account"
   | "about"
   | "privacy"
