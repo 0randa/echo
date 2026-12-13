@@ -16,7 +16,6 @@ This application orchestrates the three-stage AI pipeline:
 """
 
 import logging
-import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -24,45 +23,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from config import config
-from database import Account, SessionLocal, init_db
+from database import init_db
 from middleware.cors import get_cors_middleware
 from middleware.logging import get_logging_config, setup_application_logging
 from middleware.request_size import add_request_size_middleware
-from routers import account, admin, auth, resolution, thoughts
-from routers.admin import api_router as admin_api_router
-from routers.admin import init_admin
+from routers import account, auth, resolution, thoughts
 from services.elastic import close_elasticsearch, init_elasticsearch
-
-DEMO_EMAIL = "demo@echo.app"
-DEMO_PASSWORD = "echo2026"
-
-
-def _seed_demo_account(logger: logging.Logger) -> None:
-    """Create the demo account if it doesn't already exist. Idempotent."""
-    from services.auth import hash_password
-
-    db = SessionLocal()
-    try:
-        existing = db.query(Account).filter(Account.email == DEMO_EMAIL).first()
-        if existing is not None:
-            logger.info(f"Demo account already exists: {DEMO_EMAIL}")
-            return
-
-        import uuid
-
-        account = Account(
-            id=str(uuid.uuid4()),
-            email=DEMO_EMAIL,
-            password_hash=hash_password(DEMO_PASSWORD),
-        )
-        db.add(account)
-        db.commit()
-        logger.info(f"Seeded demo account: {DEMO_EMAIL}")
-    except Exception as exc:
-        db.rollback()
-        logger.warning(f"Could not seed demo account: {exc}")
-    finally:
-        db.close()
 
 
 # Application lifecycle management
@@ -99,23 +65,8 @@ async def lifespan(app: FastAPI):
     # Initialize database tables (accounts, message_themes)
     init_db()
 
-    # Seed demo account (idempotent — skips if already exists)
-    _seed_demo_account(logger)
-
     # Initialize Elasticsearch
     await init_elasticsearch()
-
-    # Generate admin password and initialise admin dashboard
-    admin_password = getattr(config, "ADMIN_PASSWORD", "") or secrets.token_urlsafe(12)
-    init_admin(admin_password)
-    logger.info("=" * 60)
-    logger.info("  ADMIN DASHBOARD : http://localhost:8000/admin")
-    # Print password to stderr only — never via the logging framework
-    # (logs may be aggregated/shipped to external systems)
-    import sys
-    print(f"  ADMIN PASSWORD  : {admin_password}", file=sys.stderr, flush=True)
-    logger.info("  ADMIN PASSWORD  : (set — check stderr)")
-    logger.info("=" * 60)
 
     yield
 
@@ -157,13 +108,6 @@ app.include_router(thoughts.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(resolution.router, prefix="/api/v1")
 app.include_router(account.router, prefix="/api/v1")
-
-# Admin dashboard (no /api/v1 prefix — browser UI)
-app.include_router(admin.router)
-
-# Admin API endpoints (JWT-protected, used by in-app admin panel)
-app.include_router(admin_api_router, prefix="/api/v1")
-
 
 # Root endpoint
 @app.get("/", tags=["root"])

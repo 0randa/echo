@@ -13,13 +13,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from config import config
 from database import Account, get_async_db
 from middleware.rate_limit import make_rate_limit_dependency
 from models.auth import AuthCredentials, AuthResponse
 from services.auth import (
     create_access_token,
-    decode_access_token_admin,
+    decode_access_token,
     hash_password,
     verify_password,
 )
@@ -54,9 +53,8 @@ async def register(
     db.add(account)
     await db.commit()
 
-    is_admin = bool(config.ADMIN_EMAIL and credentials.email == config.ADMIN_EMAIL)
-    token = create_access_token(user_id, is_admin=is_admin)
-    return AuthResponse(access_token=token, is_admin=is_admin)
+    token = create_access_token(user_id)
+    return AuthResponse(access_token=token)
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -71,9 +69,8 @@ async def login(
     if account is None or not verify_password(credentials.password, account.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    is_admin = bool(config.ADMIN_EMAIL and account.email == config.ADMIN_EMAIL)
-    token = create_access_token(account.id, is_admin=is_admin)
-    return AuthResponse(access_token=token, is_admin=is_admin)
+    token = create_access_token(account.id)
+    return AuthResponse(access_token=token)
 
 
 @router.post("/refresh", response_model=AuthResponse)
@@ -83,9 +80,9 @@ async def refresh_token(authorization: str | None = Header(None)):
         raise HTTPException(status_code=401, detail="Missing or invalid authorization header")
 
     token = authorization.removeprefix("Bearer ")
-    user_id, was_admin = decode_access_token_admin(token)
+    user_id = decode_access_token(token)
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    new_token = create_access_token(user_id, is_admin=was_admin)
-    return AuthResponse(access_token=new_token, is_admin=was_admin)
+    new_token = create_access_token(user_id)
+    return AuthResponse(access_token=new_token)

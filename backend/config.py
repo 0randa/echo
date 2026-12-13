@@ -67,17 +67,12 @@ class Config(BaseSettings):
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-        "http://192.9.165.173:8000",
         "https://localhost",
         "capacitor://localhost",
         "http://localhost",
         "https://frontend-mauve-one-57.vercel.app",
     ]
 
-    # Admin access — email address that receives the admin flag on login
-    ADMIN_EMAIL: str = ""
-    # Optional fixed admin password for the web dashboard (generated at startup if empty)
-    ADMIN_PASSWORD: str = ""
 
     # Rate limiting configuration (overridable via env)
     RATE_LIMIT_THOUGHTS_PER_HOUR: int = 10
