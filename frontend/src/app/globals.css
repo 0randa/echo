@@ -69,19 +69,6 @@
   --color-echo-future-text: var(--echo-future-text);
   --color-echo-future-btn: var(--echo-future-btn);
 
-  --color-echo-privacy-green-bg: var(--echo-privacy-green-bg);
-  --color-echo-privacy-green: var(--echo-privacy-green);
-  --color-echo-privacy-blue-bg: var(--echo-privacy-blue-bg);
-  --color-echo-privacy-blue: var(--echo-privacy-blue);
-  --color-echo-privacy-pink-bg: var(--echo-privacy-pink-bg);
-  --color-echo-privacy-pink: var(--echo-privacy-pink);
-  --color-echo-privacy-purple-bg: var(--echo-privacy-purple-bg);
-  --color-echo-privacy-purple: var(--echo-privacy-purple);
-  --color-echo-privacy-orange-bg: var(--echo-privacy-orange-bg);
-  --color-echo-privacy-orange: var(--echo-privacy-orange);
-  --color-echo-privacy-red-bg: var(--echo-privacy-red-bg);
-  --color-echo-privacy-red: var(--echo-privacy-red);
-  --color-echo-privacy-amber: var(--echo-privacy-amber);
 
 
   --color-echo-header-blur: var(--echo-header-blur);
@@ -152,19 +139,6 @@
   --echo-future-btn: #7BAE7F;
 
   /* Privacy panel colored badges */
-  --echo-privacy-green-bg: #E8F5E9;
-  --echo-privacy-green: #388E3C;
-  --echo-privacy-blue-bg: #E3F2FD;
-  --echo-privacy-blue: #1976D2;
-  --echo-privacy-pink-bg: #FCE4EC;
-  --echo-privacy-pink: #C2185B;
-  --echo-privacy-purple-bg: #F3E5F5;
-  --echo-privacy-purple: #7B1FA2;
-  --echo-privacy-orange-bg: #FFF3E0;
-  --echo-privacy-orange: #E65100;
-  --echo-privacy-red-bg: #FFEBEE;
-  --echo-privacy-red: #C62828;
-  --echo-privacy-amber: #F57C00;
 
   /* Graph overlay (tooltip / detail card) */
 
@@ -239,19 +213,6 @@
   --echo-future-btn: #6A9E6E;
 
   /* Privacy panel colored badges */
-  --echo-privacy-green-bg: #1E2E1F;
-  --echo-privacy-green: #6BCB70;
-  --echo-privacy-blue-bg: #1A2838;
-  --echo-privacy-blue: #64A8E0;
-  --echo-privacy-pink-bg: #2E1A22;
-  --echo-privacy-pink: #E06098;
-  --echo-privacy-purple-bg: #2A1E30;
-  --echo-privacy-purple: #B080D0;
-  --echo-privacy-orange-bg: #2E2418;
-  --echo-privacy-orange: #E89050;
-  --echo-privacy-red-bg: #2E1A1A;
-  --echo-privacy-red: #E06060;
-  --echo-privacy-amber: #E8A050;
 
   /* Graph overlay (tooltip / detail card) */
 
