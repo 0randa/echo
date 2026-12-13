@@ -66,12 +66,13 @@ class AnonymiserService:
         "Replace personal names (NOT pronouns like I/me/my/you) with [male name] or [female name].\n"
         "Replace private company/employer names with [company].\n"
         "Replace specific addresses and small locations with [location].\n"
+        "Replace emails with [email], phone numbers with [phone] and usernames with [username].\n"
         "Replace ONLY the exact PII token, not surrounding words.\n"
         'Output: {"replacements": [{"original": "exact token", "replacement": "placeholder"}]}\n'
         "\n"
         "Examples:\n"
         'Input: "My boss James at Amazon keeps undermining me."\n'
-        'Output: {"replacements": [{"original": "James", "replacement": "[male name]"}]}\n'
+        'Output: {"replacements": [{"original": "James", "replacement": "[male name]"}, {"original": "Amazon", "replacement": "[company]"}]}\n'
         "\n"
         'Input: "Emma called me from Initech."\n'
         'Output: {"replacements": [{"original": "Emma", "replacement": "[female name]"}, {"original": "Initech", "replacement": "[company]"}]}\n'
@@ -81,7 +82,7 @@ class AnonymiserService:
     )
 
     _OPTIONS = {
-        "temperature": 0.7,
+        "temperature": 0,
         "top_p": 0.8,
         "top_k": 20,
         "min_p": 0.0,
@@ -146,6 +147,7 @@ class AnonymiserService:
                 {"role": "user", "content": f"Anonymize: {raw_text}"},
             ],
             "stream": False,
+            "format": "json",
             "think": False,
             "options": self._OPTIONS,
         }
@@ -181,33 +183,22 @@ class AnonymiserService:
 
     @staticmethod
     def _apply_replacements(original: str, model_output: str) -> str:
-        """
-        Parse the model's JSON response and apply PII replacements.
-
-        Falls back to returning *original* unchanged if the response cannot
-        be parsed, so the pipeline never silently drops user text.
-        """
-        cleaned = re.sub(r"<think>.*?</think>", "", model_output, flags=re.DOTALL).strip()
-
-        # Extract the first JSON object from the response
-        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
-        if not match:
-            return original
-
+        """Only an explicit, valid replacement list can leave this service."""
         try:
-            data = json.loads(match.group(0))
-            replacements = data.get("replacements", [])
-        except (json.JSONDecodeError, AttributeError):
-            return original
-
-        result = original
-        for item in replacements:
-            orig = item.get("original", "")
-            repl = item.get("replacement", "")
-            if orig and repl:
-                result = result.replace(orig, repl)
-
-        return result
+            items = json.loads(model_output)["replacements"]
+            if not isinstance(items, list):
+                raise ValueError
+            result = original
+            for item in items:
+                token, placeholder = item["original"], item["replacement"]
+                if not isinstance(token, str) or not token.strip() or token not in result:
+                    raise ValueError
+                if not re.fullmatch(r"\[[a-zA-Z -]+\]", placeholder) or token == placeholder:
+                    raise ValueError
+                result = result.replace(token, placeholder)
+            return result
+        except (KeyError, TypeError, ValueError):
+            raise OllamaResponseError("Invalid anonymisation response.") from None
 
 
 async def anonymize_text(raw_text: str) -> str:

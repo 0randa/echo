@@ -9,7 +9,7 @@ Key invariants verified:
 - OllamaConnectionError raised on httpx.ConnectError
 - OllamaTimeoutError raised on httpx.TimeoutException
 - OllamaResponseError raised on non-200 HTTP status
-- Fallback to original text on empty/unparseable model output
+- Reject input on empty/unparseable model output
 - OllamaResponseError raised on malformed JSON (response.json() failure)
 - Error messages NEVER contain raw input text (privacy guarantee)
 - Module-level helpers anonymize_text() and validate_anonymization() work correctly
@@ -203,8 +203,7 @@ class TestAnonymiserServiceErrors:
                 await service.anonymise(SAMPLE_RAW_TEXT)
 
     @pytest.mark.asyncio
-    async def test_falls_back_to_original_on_empty_response_body(self):
-        """anonymise() should fall back to original text when model returns empty content."""
+    async def test_rejects_empty_response_body(self):
         service = _make_service()
         mock_response = _make_mock_response(
             status_code=200,
@@ -214,13 +213,11 @@ class TestAnonymiserServiceErrors:
         mock_client.post.return_value = mock_response
 
         with patch.object(service, "_get_client", return_value=mock_client):
-            result = await service.anonymise(SAMPLE_RAW_TEXT)
-
-        assert result == SAMPLE_RAW_TEXT
+            with pytest.raises(OllamaResponseError):
+                await service.anonymise(SAMPLE_RAW_TEXT)
 
     @pytest.mark.asyncio
-    async def test_falls_back_to_original_on_whitespace_only_response(self):
-        """anonymise() should fall back to original text when model returns only whitespace."""
+    async def test_rejects_whitespace_only_response(self):
         service = _make_service()
         mock_response = _make_mock_response(
             status_code=200,
@@ -230,9 +227,8 @@ class TestAnonymiserServiceErrors:
         mock_client.post.return_value = mock_response
 
         with patch.object(service, "_get_client", return_value=mock_client):
-            result = await service.anonymise(SAMPLE_RAW_TEXT)
-
-        assert result == SAMPLE_RAW_TEXT
+            with pytest.raises(OllamaResponseError):
+                await service.anonymise(SAMPLE_RAW_TEXT)
 
     @pytest.mark.asyncio
     async def test_raises_response_error_on_malformed_json(self):
@@ -506,3 +502,16 @@ class TestValidateAnonymization:
         """validate_anonymization() returns True for a minimal non-empty anonymised string."""
         result = await validate_anonymization(SAMPLE_RAW_TEXT, "x")
         assert result is True
+
+@pytest.mark.parametrize("output", [
+    "invalid", "{}", '{"replacements": null}', '{"replacements": [{}]}',
+    '{"replacements": [{"original":"absent","replacement":"[name]"}]}',
+    '{"replacements": [{"original":"David","replacement":"David"}]}',
+])
+def test_invalid_replacements_stop_processing(output):
+    with pytest.raises(OllamaResponseError):
+        AnonymiserService._apply_replacements(SAMPLE_RAW_TEXT, output)
+
+
+def test_explicit_no_identifiers():
+    assert AnonymiserService._apply_replacements("sample", '{"replacements":[]}') == "sample"
