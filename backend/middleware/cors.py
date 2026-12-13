@@ -46,6 +46,6 @@ def get_cors_middleware(app: "FastAPI", allowed_origins: list[str]) -> None:
             "Cache-Control",
             "X-Requested-With",
         ],
-        expose_headers=["Content-Length", "Content-Type"],
+        expose_headers=["X-Echo-Demo", "Content-Length", "Content-Type"],
         max_age=600,  # Cache preflight requests for 10 minutes
     )

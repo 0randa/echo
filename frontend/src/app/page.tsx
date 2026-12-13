@@ -9,7 +9,6 @@ import { Target } from "lucide-react";
 import type {
   AppScreen,
   ThoughtResponse,
-  PresenceLevel,
   FutureLetter,
   LocalThought,
   SavedAnchor,
@@ -34,7 +33,6 @@ import {
   saveAnchor,
   getSavedAnchorsForTheme,
   getAllSavedAnchors,
-  getMostRecentTheme,
   presenceLevelFromCount,
   getNotificationOptIn,
   setNotificationOptIn,
@@ -144,9 +142,8 @@ export default function EchoApp() {
   const [userEmail, setUserEmail] = useState("");
 
   const [thoughtHistory, setThoughtHistory] = useState<LocalThought[]>([]);
-  const [presenceLevel, setPresenceLevel] = useState<PresenceLevel>(0);
   const [presenceCount, setPresenceCount] = useState(0);
-  const [, setPresenceDataMode] = useState<"live" | "demo">("live");
+  const [demoPresence, setDemoPresence] = useState(false);
   const [currentThemeCategory, setCurrentThemeCategory] = useState<string | null>(null);
   const [futureLetterMatch, setFutureLetterMatch] = useState<FutureLetter | null>(null);
   const [savedAnchors, setSavedAnchors] = useState<SavedAnchor[]>([]);
@@ -198,34 +195,24 @@ export default function EchoApp() {
     return () => cleanup?.();
   }, []);
 
-  /* Fetch aggregate theme counts for "Breathing With Others" */
+  const recentTheme = thoughtHistory[0]?.theme_category;
   useEffect(() => {
     if (screen !== "home") return;
-
-    async function fetchPresence() {
-      const recentTheme = await getMostRecentTheme();
-      try {
-        const aggregateResult = await getThemeAggregates();
-        const aggregates = aggregateResult.items;
-        setPresenceDataMode(aggregateResult.isDemo ? "demo" : "live");
-        const match = recentTheme
-          ? aggregates.find((a) => a.theme === recentTheme)
-          : aggregates[0];
-        if (match) {
-          setPresenceCount(match.count);
-          setPresenceLevel(presenceLevelFromCount(match.count));
-        }
-      } catch {
-        /* Demo fallback: simulate presence based on seed data */
-        const demoCount = 127 + Math.floor(Math.random() * 400);
-        setPresenceDataMode("demo");
-        setPresenceCount(demoCount);
-        setPresenceLevel(presenceLevelFromCount(demoCount));
-      }
-    }
-
-    fetchPresence();
-  }, [screen]);
+    let active = true;
+    getThemeAggregates()
+      .then(({ items, isDemo }) => {
+        if (!active) return;
+        const match = recentTheme ? items.find((a) => a.theme === recentTheme) : items[0];
+        setDemoPresence(isDemo);
+        setPresenceCount(match?.count ?? 0);
+      })
+      .catch(() => {
+        if (active) setPresenceCount(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [screen, recentTheme]);
 
   /* Check for delayed prompt candidates when the home screen loads */
   useEffect(() => {
@@ -606,8 +593,11 @@ export default function EchoApp() {
           <EchoLogo
             size={isDesktop ? 200 : 150}
             animate
-            presenceLevel={presenceLevel}
-            onClick={() => { hapticTap(); setInputOpen(true); }}
+            presenceLevel={presenceLevelFromCount(presenceCount)}
+            onClick={() => {
+              hapticTap();
+              setInputOpen(true);
+            }}
           />
           <p className="mt-7 animate-[fadeIn_1s_ease_0.6s_both] text-[13.5px] font-light tracking-wide text-echo-text-muted">
             tap to share what&apos;s on your mind
@@ -618,7 +608,8 @@ export default function EchoApp() {
                 className="mt-2.5 animate-[fadeIn_1.5s_ease_1.2s_both] text-[11.5px] font-light tracking-wide text-echo-text-muted/60"
                 data-testid="presence-indicator"
               >
-                {presenceCount} others breathing in this space this week
+                {demoPresence && "Demo · "}
+                {presenceCount} thoughts shared in this space this week
               </p>
             </>
           )}

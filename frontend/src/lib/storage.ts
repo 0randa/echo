@@ -143,11 +143,6 @@ export async function getPromptCandidates(): Promise<LocalThought[]> {
   return getUnresolvedOlderThan(RESOLUTION_PROMPT_WEEKS);
 }
 
-export async function getMostRecentTheme(): Promise<string | null> {
-  const thoughts = await readThoughts();
-  return thoughts.length > 0 ? thoughts[0].theme_category : null;
-}
-
 /* ── Notification opt-in (sync — stores a simple boolean flag) ── */
 
 export function getNotificationOptIn(): boolean {
