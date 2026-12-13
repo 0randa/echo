@@ -59,13 +59,6 @@ _THOUGHTS_INDEX_MAPPING = {
             },
             "timestamp_week": {"type": "keyword"},
             "has_resolution": {"type": "boolean"},
-            "persona": {
-                "properties": {
-                    "color": {"type": "keyword"},
-                    "face": {"type": "integer"},
-                    "accessory": {"type": "integer"}
-                }
-            },
         }
     }
 }
@@ -147,7 +140,6 @@ async def index_thought(
     humanised_text: str,
     theme_category: str,
     sentiment_vector: list[float],
-    persona: dict | None = None,
 ) -> bool:
     """
     Index a humanized thought in Elasticsearch.
@@ -178,7 +170,6 @@ async def index_thought(
         "sentiment_vector": sentiment_vector,
         "timestamp_week": timestamp_week,
         "has_resolution": False,
-        "persona": persona,
     }
 
     try:
@@ -235,6 +226,7 @@ async def search_similar_thoughts(
     sentiment_vector: list[float],
     limit: int = 20,
     search_after: list | None = None,
+    exclude_message_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Search for similar thoughts using vector similarity.
@@ -252,21 +244,26 @@ async def search_similar_thoughts(
         - search_after: Cursor for next page (None if no more results)
 
     Note:
-        Uses Elasticsearch kNN search with theme filtering.
+        Score the matching theme exactly so changing page size never changes the candidate set.
         Sort order: _score desc, message_id asc (tiebreaker for stable pagination).
     """
     if _es_client is None:
         logger.error("Elasticsearch client not initialized")
         return {"thoughts": [], "total": 0, "search_after": None}
 
+    filters = [{"term": {"theme_category": theme_category}}, {"exists": {"field": "sentiment_vector"}}]
+    query: dict[str, Any] = {"filter": filters}
+    if exclude_message_id:
+        query["must_not"] = [{"term": {"message_id": exclude_message_id}}]
+
     query_body: dict[str, Any] = {
-        "knn": {
-            "field": "sentiment_vector",
-            "query_vector": sentiment_vector,
-            "k": limit,
-            "num_candidates": limit * 5,
-            "filter": {
-                "term": {"theme_category": theme_category}
+        "query": {
+            "script_score": {
+                "query": {"bool": query},
+                "script": {
+                    "source": "(1.0 + cosineSimilarity(params.vector, 'sentiment_vector')) / 2.0",
+                    "params": {"vector": sentiment_vector},
+                },
             },
         },
         "sort": [
@@ -274,7 +271,7 @@ async def search_similar_thoughts(
             {"message_id": {"order": "asc"}},
         ],
         "size": limit,
-        "_source": ["message_id", "humanised_text", "theme_category", "has_resolution", "persona"],
+        "_source": ["message_id", "humanised_text", "theme_category", "has_resolution"],
         "track_total_hits": True,
     }
 
@@ -301,7 +298,6 @@ async def search_similar_thoughts(
                 "theme_category": source["theme_category"],
                 "has_resolution": source.get("has_resolution", False),
                 "similarity_score": float(score) if score is not None else None,
-                "persona": source.get("persona"),
             })
 
         next_cursor = hits[-1]["sort"] if hits and len(hits) == limit else None
@@ -543,7 +539,6 @@ async def get_thought_by_id(message_id: str) -> dict[str, Any] | None:
             "theme_category": source["theme_category"],
             "sentiment_vector": vec,
             "has_resolution": source.get("has_resolution", False),
-            "persona": source.get("persona"),
         }
     except Exception as exc:
         logger.warning(f"Thought {message_id} not found or retrieval failed: {exc}")

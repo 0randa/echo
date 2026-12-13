@@ -501,3 +501,15 @@ class TestGetTotalThemeResolutionStats:
             result = await get_total_theme_resolution_stats(SAMPLE_THEME)
 
         assert result == {"count": 0, "resolution_count": 0, "resolution_rate": 0}
+
+
+async def test_matching_scores_the_whole_theme_and_excludes_submission():
+    client = _make_mock_es_client()
+    client.search.return_value = _make_search_response([], 0)
+    with patch.object(elastic_module, "_es_client", client):
+        await search_similar_thoughts(SAMPLE_THEME, SAMPLE_VECTOR, exclude_message_id=SAMPLE_MESSAGE_ID)
+    body = client.search.call_args.kwargs["body"]
+    query = body["query"]["script_score"]["query"]["bool"]
+    assert {"term": {"theme_category": SAMPLE_THEME}} in query["filter"]
+    assert query["must_not"] == [{"term": {"message_id": SAMPLE_MESSAGE_ID}}]
+    assert body["track_total_hits"] is True

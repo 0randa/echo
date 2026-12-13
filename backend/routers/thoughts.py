@@ -31,7 +31,6 @@ from models.thought import (
     PaginatedThoughts,
     ThemeAggregateResponse,
     ThemeCountResponse,
-    ThoughtResponse,
     ThoughtSubmitRequest,
     ThoughtSubmitResult,
 )
@@ -172,12 +171,12 @@ async def submit_thought(
         humanised_text=humanised_text,
         theme_category=theme_category,
         sentiment_vector=sentiment_vector,
-        persona=request.persona.dict() if request.persona else None,
     )
     search_coro = elastic.search_similar_thoughts(
         theme_category=theme_category,
         sentiment_vector=sentiment_vector,
         limit=20,
+        exclude_message_id=message_id,
     )
     _, search_outcome = await asyncio.gather(
         index_coro, search_coro, return_exceptions=True
@@ -190,26 +189,12 @@ async def submit_thought(
         else {"thoughts": [], "total": 0, "search_after": None}
     )
 
-    similar_thoughts = [
-        ThoughtResponse(
-            message_id=t["message_id"],
-            humanised_text=t["humanised_text"],
-            theme_category=t["theme_category"],
-            has_resolution=t.get("has_resolution", False),
-            resolution_text=t.get("resolution_text"),
-            similarity_score=t.get("similarity_score"),
-            persona=t.get("persona"),
-        )
-        for t in search_result["thoughts"]
-    ]
-
     return ThoughtSubmitResult(
         message_id=message_id,
         anonymised_text=anonymized_text,
         theme_category=theme_category,
         match_count=search_result["total"],
-        similar_thoughts=similar_thoughts,
-        persona=request.persona,
+        similar_thoughts=search_result["thoughts"],
         search_after=search_result["search_after"],
     )
 
@@ -314,29 +299,13 @@ async def get_similar_thoughts(
             theme_category=thought_doc["theme_category"],
             sentiment_vector=thought_doc["sentiment_vector"],
             limit=size,
+            exclude_message_id=message_id,
             search_after=parsed_cursor,
         )
     except Exception:
         search_result = {"thoughts": [], "total": 0, "search_after": None}
 
-    thoughts = [
-        ThoughtResponse(
-            message_id=t["message_id"],
-            humanised_text=t["humanised_text"],
-            theme_category=t["theme_category"],
-            has_resolution=t.get("has_resolution", False),
-            resolution_text=t.get("resolution_text"),
-            similarity_score=t.get("similarity_score"),
-            persona=t.get("persona"),
-        )
-        for t in search_result["thoughts"]
-    ]
-
-    return PaginatedThoughts(
-        thoughts=thoughts,
-        search_after=search_result["search_after"],
-        total=search_result["total"],
-    )
+    return PaginatedThoughts(**search_result)
 
 
 _DEMO_AGGREGATES: list[dict] = [
