@@ -266,42 +266,9 @@ async def get_thought_count(
     theme: str = Query(..., description="Theme category to count thoughts for"),
     response: Response = None,
 ):
-    """
-    Get live all-time anonymous stats for a specific theme.
-
-    Used for real-time "X people feel the same" updates on the results screen,
-    plus the per-theme "what helped" aggregate banner. Polls every ~30s from
-    the client while the results screen is open.
-
-    PRIVACY: Returns aggregate counts only. No user IDs, no individual tracking.
-    """
+    """All-time statistics for clients using the original aggregate API."""
     response.headers["Cache-Control"] = "no-store"
-    stats = await elastic.get_total_theme_resolution_stats(theme)
-    if stats["count"] == 0:
-        response.headers["X-Echo-Demo"] = "true"
-        demo_stats = next(
-            (aggregate for aggregate in _DEMO_AGGREGATES if aggregate["theme"] == theme),
-            None,
-        )
-        if demo_stats is None:
-            demo_stats = {
-                "theme": theme,
-                "count": 847,
-                "resolution_count": 186,
-                "resolution_rate": 22,
-            }
-        return {
-            "theme": theme,
-            "count": demo_stats["count"],
-            "resolution_count": demo_stats["resolution_count"],
-            "resolution_rate": demo_stats["resolution_rate"],
-        }
-    return {
-        "theme": theme,
-        "count": stats["count"],
-        "resolution_count": stats["resolution_count"],
-        "resolution_rate": stats["resolution_rate"],
-    }
+    return {"theme": theme, **await elastic.get_total_theme_resolution_stats(theme)}
 
 
 @router.get("/similar", response_model=PaginatedThoughts)

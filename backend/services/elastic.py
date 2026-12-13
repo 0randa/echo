@@ -129,26 +129,6 @@ async def init_elasticsearch() -> None:
         logger.warning(f"Elasticsearch index setup failed (service may be unavailable): {exc}")
 
 
-async def _reconnect_if_needed() -> AsyncElasticsearch | None:
-    """Attempt to reconnect if the ES client is unavailable."""
-    global _es_client
-    if _es_client is not None:
-        try:
-            await _es_client.info()
-            return _es_client
-        except Exception:
-            logger.warning("Elasticsearch connection lost, attempting reconnection...")
-            try:
-                await _es_client.close()
-            except Exception:
-                pass
-            _es_client = None
-
-    # Re-initialize
-    await init_elasticsearch()
-    return _es_client
-
-
 async def close_elasticsearch() -> None:
     """
     Close Elasticsearch client connection.
@@ -687,78 +667,3 @@ async def get_resolution(message_id: str) -> dict[str, Any] | None:
     except Exception as exc:
         logger.warning(f"Resolution for thought {message_id} not found or retrieval failed: {exc}")
         return None
-
-
-async def get_total_theme_count(theme_category: str) -> int:
-    """
-    Get the all-time count of thoughts indexed for a specific theme.
-
-    Args:
-        theme_category: Theme to count (e.g., "work_stress").
-
-    Returns:
-        Total count of thoughts in this theme, or 0 if Elasticsearch is
-        unavailable or an error occurs.
-
-    Note:
-        Used for live count updates on the results screen.
-        Returns anonymous aggregate count with no user linkage.
-    """
-    if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning zero theme count")
-        return 0
-
-    try:
-        response = await _es_client.count(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body={"query": {"term": {"theme_category": theme_category}}},
-        )
-        return int(response.get("count", 0))
-    except Exception as exc:
-        logger.error(f"Failed to get total theme count for {theme_category}: {exc}")
-        return 0
-
-
-async def get_theme_count(theme_category: str) -> int:
-    """
-    Get the number of thoughts indexed this ISO week for a specific theme.
-
-    Args:
-        theme_category: Theme to count (e.g., "work_stress").
-
-    Returns:
-        Count of thoughts in this theme for the current week, or 0 if
-        Elasticsearch is unavailable or an error occurs.
-
-    Note:
-        Used for "Breathing With Others" co-presence count display.
-        Returns anonymous aggregate count with no user linkage.
-    """
-    if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning zero theme count")
-        return 0
-
-    today = date.today()
-    iso = today.isocalendar()
-    current_week = f"{iso[0]}-W{iso[1]:02d}"
-
-    query_body: dict[str, Any] = {
-        "query": {
-            "bool": {
-                "filter": [
-                    {"term": {"theme_category": theme_category}},
-                    {"term": {"timestamp_week": current_week}},
-                ]
-            }
-        }
-    }
-
-    try:
-        response = await _es_client.count(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
-        return int(response.get("count", 0))
-    except Exception as exc:
-        logger.error(f"Failed to get theme count for {theme_category} week {current_week}: {exc}")
-        return 0
