@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Smartphone, Server, Wand2, Database, ArrowDown, ShieldCheck, ShieldAlert, ShieldOff } from "lucide-react";
+import { ChevronLeft, Smartphone, Server, Wand2, Database, ArrowDown } from "lucide-react";
 
 interface PrivacyPanelProps {
   onBack: () => void;
@@ -51,55 +51,6 @@ const PIPELINE_STAGES = [
     enters: "Humanised, anonymous thought",
     exits: "Similar thoughts from others",
     note: "The search index holds no names, no accounts, no device info — only anonymised emotional patterns. Nothing stored here can be traced back to you or anyone else.",
-  },
-] as const;
-
-const BREACH_SCENARIOS = [
-  {
-    icon: ShieldAlert,
-    title: "If our server was hacked",
-    impact: "Low",
-    impactColor: "text-echo-privacy-amber",
-    impactBg: "bg-echo-privacy-orange-bg",
-    description:
-      "An attacker would find your email address and a list of emotional themes — for example, 'work stress' or 'loneliness'. They would not find any of your actual words, thoughts, or anything you typed.",
-  },
-  {
-    icon: ShieldOff,
-    title: "If the search index was hacked",
-    impact: "Very low",
-    impactColor: "text-echo-privacy-green",
-    impactBg: "bg-echo-privacy-green-bg",
-    description:
-      "An attacker would find humanised, anonymous thoughts with zero user linkage. There are no names, no accounts, no way to connect a thought to a real person. It would read like an anonymous psychology dataset.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "If your phone was hacked",
-    impact: "Your data only",
-    impactColor: "text-echo-privacy-blue",
-    impactBg: "bg-echo-privacy-blue-bg",
-    description:
-      "No thoughts are stored on your device, so there is nothing sensitive to find. Your login credentials are the only local data — and your password is never stored in plain text.",
-  },
-] as const;
-
-const COMPETITOR_INCIDENTS = [
-  {
-    name: "BetterHelp",
-    year: "2023",
-    incident: "Shared users' private therapy data — including mental health diagnoses — with Facebook and Snapchat for advertising. Fined $7.8 million by the FTC.",
-    badge: "$7.8M FTC fine",
-    badgeColor: "text-echo-privacy-red",
-    badgeBg: "bg-echo-privacy-red-bg",
-  },
-  {
-    name: "Whisper",
-    year: "2020",
-    incident: "900 million 'anonymous' posts were found to be linked to user location, age, and other identifying data — stored permanently and exposed in a leak.",
-    badge: "900M records exposed",
-    badgeColor: "text-echo-privacy-red",
-    badgeBg: "bg-echo-privacy-red-bg",
   },
 ] as const;
 
@@ -190,88 +141,6 @@ export function PrivacyPanel({ onBack }: PrivacyPanelProps) {
           })}
         </div>
 
-        {/* Breach impact */}
-        <h3 className="mb-3 px-1 text-xs font-medium uppercase tracking-widest text-echo-text-soft">
-          If something went wrong
-        </h3>
-
-        <div className="mb-5 space-y-3">
-          {BREACH_SCENARIOS.map((scenario) => {
-            const Icon = scenario.icon;
-            return (
-              <div
-                key={scenario.title}
-                className="rounded-2xl bg-echo-card p-4 shadow-[0_1px_12px_rgba(44,40,37,0.05)]"
-              >
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <Icon size={17} className={scenario.impactColor} />
-                    <span className="text-sm font-medium text-echo-text">
-                      {scenario.title}
-                    </span>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${scenario.impactColor} ${scenario.impactBg}`}
-                  >
-                    {scenario.impact}
-                  </span>
-                </div>
-                <p className="text-[13px] font-light leading-relaxed text-echo-text-soft">
-                  {scenario.description}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Competitor comparison */}
-        <h3 className="mb-3 px-1 text-xs font-medium uppercase tracking-widest text-echo-text-soft">
-          Why this matters
-        </h3>
-
-        <div className="mb-5 rounded-2xl bg-echo-card p-5 shadow-[0_1px_12px_rgba(44,40,37,0.05)]">
-          <p className="mb-4 text-[13.5px] font-light leading-relaxed text-echo-text-soft">
-            Most mental health apps have been caught mishandling the very data
-            you trust them with. Here is what happened to two of the biggest:
-          </p>
-          <div className="space-y-3">
-            {COMPETITOR_INCIDENTS.map((item) => (
-              <div
-                key={item.name}
-                className="rounded-xl border border-border p-3.5"
-              >
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[13px] font-medium text-echo-text">
-                    {item.name}{" "}
-                    <span className="font-light text-echo-text-soft">
-                      · {item.year}
-                    </span>
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${item.badgeColor} ${item.badgeBg}`}
-                  >
-                    {item.badge}
-                  </span>
-                </div>
-                <p className="text-[12.5px] font-light leading-relaxed text-echo-text-soft">
-                  {item.incident}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Closing assurance */}
-        <div className="rounded-2xl bg-echo-card p-5 shadow-[0_1px_12px_rgba(44,40,37,0.05)]">
-          <h3 className="mb-2 text-sm font-medium text-echo-text">
-            Our promise
-          </h3>
-          <p className="text-[13.5px] font-light leading-relaxed text-echo-text-soft">
-            This page is entirely static. Viewing it creates no analytics event,
-            no log entry, and no record of any kind. Privacy is not a setting —
-            it is the architecture.
-          </p>
-        </div>
       </div>
     </div>
   );
