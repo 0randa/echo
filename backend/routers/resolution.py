@@ -11,11 +11,13 @@ PRIVACY CRITICAL:
 
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import config
+from database import get_async_db
 from middleware.rate_limit import make_rate_limit_dependency
 from models.resolution import ResolutionResponse, ResolutionSubmit, ResolutionSubmitResponse
-from routers.submissions import anonymise_submission
+from routers.submissions import anonymise_submission, require_owner
 from services import elastic
 
 router = APIRouter(prefix="/resolution", tags=["resolution"])
@@ -26,20 +28,24 @@ resolution_rate_limit = make_rate_limit_dependency(
 
 
 @router.post("", response_model=ResolutionSubmitResponse)
-async def submit_resolution(submission: ResolutionSubmit, _: None = Depends(resolution_rate_limit)):
+async def submit_resolution(
+    submission: ResolutionSubmit, request: Request,
+    _: None = Depends(resolution_rate_limit), db: AsyncSession = Depends(get_async_db),
+):
     """
     Submit "what helped" advice for a resolved thought.
 
     Flow:
     1. Receive resolution_text (may contain PII)
-    2. Anonymize with SLM 0.6B (strip PII, preserve specificity)
+    2. Anonymize with local Qwen (strip PII, preserve specificity)
     3. Store verbatim in Elasticsearch linked to message_id
-    4. Return confirmation with anonymized text
+    4. Return confirmation with the message ID
 
     PRIVACY: Raw resolution_text is anonymized immediately and never persisted.
     Anonymized version is stored verbatim and shown verbatim (NOT paraphrased).
     """
     anonymized_text = await anonymise_submission(submission.resolution_text)
+    await require_owner(request, db, submission.message_id)
 
     # Step 2: Store anonymized resolution text in Elasticsearch
     stored = await elastic.store_resolution(

@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from database import Base, get_async_db
+from database import Base, MessageTheme, get_async_db
 from main import app
 from middleware.rate_limit import _rate_limiter
 
@@ -159,11 +159,6 @@ def client(mock_es_client: AsyncMock) -> TestClient:
         patch.object(main_module, "init_db", new_callable=MagicMock),
         patch.object(main_module, "init_elasticsearch", new_callable=AsyncMock),
         patch.object(main_module, "close_elasticsearch", new_callable=AsyncMock),
-        patch(
-            "services.anonymiser.anonymize_text",
-            new_callable=AsyncMock,
-            return_value=SEEDED_ANONYMISED_RESOLUTION,
-        ),
         patch(
             "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
@@ -372,3 +367,12 @@ def mock_all_services():
             "aggregates": mock_aggregates,
             "embed": mock_embed,
         }
+
+@pytest.fixture
+async def owner_headers():
+    from services.auth import create_access_token
+
+    async with _TestAsyncSessionLocal() as db:
+        db.add(MessageTheme(id="link", account_id="author", message_id=SEEDED_MESSAGE_ID, theme_category=SEEDED_THEME))
+        await db.commit()
+    return {"Authorization": f"Bearer {create_access_token('author')}"}

@@ -337,10 +337,10 @@ class TestPaginateSimilarThoughts:
 class TestSubmitResolution:
     """Verify POST /api/v1/resolution HTTP status and response shape."""
 
-    def test_submit_resolution_returns_200(self, client: TestClient):
+    def test_submit_resolution_returns_200(self, client: TestClient, owner_headers):
         """Submitting a valid resolution must return HTTP 200."""
         resp = client.post(
-            "/api/v1/resolution",
+            "/api/v1/resolution", headers=owner_headers,
             json={
                 "message_id": SEEDED_MESSAGE_ID,
                 "resolution_text": "I spoke to HR and things improved.",
@@ -348,10 +348,10 @@ class TestSubmitResolution:
         )
         assert resp.status_code == 200
 
-    def test_submit_resolution_response_has_required_fields(self, client: TestClient):
+    def test_submit_resolution_response_has_required_fields(self, client: TestClient, owner_headers):
         """Resolution response must contain success and message_id."""
         resp = client.post(
-            "/api/v1/resolution",
+            "/api/v1/resolution", headers=owner_headers,
             json={
                 "message_id": SEEDED_MESSAGE_ID,
                 "resolution_text": "Taking walks helped clear my head.",
@@ -361,10 +361,10 @@ class TestSubmitResolution:
         assert "success" in data, "Response must include success"
         assert "message_id" in data, "Response must include message_id"
 
-    def test_submit_resolution_message_id_matches(self, client: TestClient):
+    def test_submit_resolution_message_id_matches(self, client: TestClient, owner_headers):
         """Response message_id must match the submitted message_id."""
         resp = client.post(
-            "/api/v1/resolution",
+            "/api/v1/resolution", headers=owner_headers,
             json={
                 "message_id": SEEDED_MESSAGE_ID,
                 "resolution_text": "Time and distance helped.",
@@ -373,10 +373,10 @@ class TestSubmitResolution:
         data = resp.json()
         assert data["message_id"] == SEEDED_MESSAGE_ID
 
-    def test_submit_resolution_success_is_true(self, client: TestClient):
+    def test_submit_resolution_success_is_true(self, client: TestClient, owner_headers):
         """Returned success flag must be True on successful resolution submission."""
         resp = client.post(
-            "/api/v1/resolution",
+            "/api/v1/resolution", headers=owner_headers,
             json={
                 "message_id": SEEDED_MESSAGE_ID,
                 # Raw text with PII — anonymiser mock strips it
@@ -531,7 +531,7 @@ class TestFullHappyPathPipeline:
         resolution_resp = client.post(
             "/api/v1/resolution",
             json={
-                "message_id": SEEDED_MESSAGE_ID,
+                "message_id": submitted_message_id,
                 "resolution_text": "I asked for fewer meetings and my stress dropped.",
             },
             headers={"Authorization": f"Bearer {token}"},
@@ -542,7 +542,7 @@ class TestFullHappyPathPipeline:
         assert "success" in resolution_data
         assert "message_id" in resolution_data
         assert resolution_data["success"] is True
-        assert resolution_data["message_id"] == SEEDED_MESSAGE_ID
+        assert resolution_data["message_id"] == submitted_message_id
 
         # ── Step 6: Retrieve resolution ──────────────────────────────────────
         # The conftest client fixture mocks get_resolution to return a pre-seeded doc

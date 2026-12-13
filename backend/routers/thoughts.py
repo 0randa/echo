@@ -9,7 +9,6 @@ PRIVACY CRITICAL:
 
 import asyncio
 import json
-import logging
 import uuid
 
 from fastapi import (
@@ -37,7 +36,6 @@ from services import ai, elastic, embeddings
 from services import auth as auth_service
 from services.ai import ClaudeAPIError, ClaudeRateLimitError
 
-logger = logging.getLogger("echo")
 router = APIRouter(prefix="/thoughts", tags=["thoughts"])
 
 
@@ -87,23 +85,21 @@ async def submit_thought(
     message_id = str(uuid.uuid4())
     sentiment_vector = await embeddings.embed(humanised_text)
 
-    # Step 5a: Record account → message_id → theme linkage if authenticated
-    # (non-fatal; used only for targeted cleanup on account deletion)
+    # Authenticated submissions need an owner for deletion and advice.
     authorization = http_request.headers.get("Authorization", "")
-    if authorization.startswith("Bearer "):
-        account_id = auth_service.decode_access_token(authorization[len("Bearer "):])
-        if account_id:
-            try:
-                db.add(MessageTheme(
-                    id=str(uuid.uuid4()),
-                    account_id=account_id,
-                    message_id=message_id,
-                    theme_category=theme_category,
-                ))
-                await db.commit()
-            except Exception as exc:
-                logger.warning(f"Failed to save MessageTheme for {message_id}: {exc}")
-                await db.rollback()
+    if authorization:
+        account_id = auth_service.decode_access_token(authorization.removeprefix("Bearer "))
+        if not account_id:
+            raise HTTPException(status_code=401, detail="Invalid or expired token.")
+        db.add(MessageTheme(
+            id=str(uuid.uuid4()), account_id=account_id,
+            message_id=message_id, theme_category=theme_category,
+        ))
+        try:
+            await db.commit()
+        except Exception as exc:
+            await db.rollback()
+            raise HTTPException(status_code=503, detail="Could not record submission.") from exc
 
     # Step 5b+6: Index and search in parallel — both need the same vector
     index_coro = elastic.index_thought(

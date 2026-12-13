@@ -560,10 +560,9 @@ class TestForbiddenFieldsNeverInElastic:
             )
 
     @pytest.mark.asyncio
-    async def test_full_pipeline_resolution_update_has_no_forbidden_fields(self):
-        """
-        PRIVACY: Resolution update via full pipeline must not contain forbidden fields.
-        """
+    async def test_full_pipeline_resolution_update_has_no_forbidden_fields(self, owner_headers):
+        """Resolution updates must not contain forbidden fields."""
+        from tests.conftest import SEEDED_MESSAGE_ID
         mock_es_client = _make_mock_es_client()
         mock_es_client.update.return_value = {"result": "updated"}
 
@@ -572,21 +571,21 @@ class TestForbiddenFieldsNeverInElastic:
 
             client = TestClient(app)
             client.post(
-                "/api/v1/resolution",
+                "/api/v1/resolution", headers=owner_headers,
                 json={
-                    "message_id": SAMPLE_MESSAGE_ID,
+                    "message_id": SEEDED_MESSAGE_ID,
                     "resolution_text": RAW_RESOLUTION_PII,
                 },
             )
 
-        if mock_es_client.update.called:
-            call_kwargs = mock_es_client.update.call_args.kwargs
-            update_doc = call_kwargs.get("doc", {})
+        mock_es_client.update.assert_awaited_once()
+        call_kwargs = mock_es_client.update.call_args.kwargs
+        update_doc = call_kwargs.get("doc", {})
 
-            present_forbidden = FORBIDDEN_ES_FIELDS.intersection(set(update_doc.keys()))
-            assert not present_forbidden, (
-                f"PRIVACY VIOLATION: Forbidden fields in resolution ES update: {present_forbidden}"
-            )
+        present_forbidden = FORBIDDEN_ES_FIELDS.intersection(set(update_doc.keys()))
+        assert not present_forbidden, (
+            f"PRIVACY VIOLATION: Forbidden fields in resolution ES update: {present_forbidden}"
+        )
 
     @pytest.mark.asyncio
     async def test_es_search_result_documents_have_no_forbidden_fields(self):
