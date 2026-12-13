@@ -21,11 +21,9 @@ with no way to link them to users.
 """
 
 import logging
-import time
 from datetime import date, timedelta
 from typing import Any
 
-import numpy as np
 from elasticsearch import AsyncElasticsearch, TransportError
 
 from config import config
@@ -34,15 +32,6 @@ logger = logging.getLogger("echo")
 
 # Global Elasticsearch client (initialized on startup)
 _es_client: AsyncElasticsearch | None = None
-
-# In-memory graph cache — recomputed on first request, then incrementally
-# updated as new thoughts are indexed (no full recompute needed).
-# Cache expires after _GRAPH_CACHE_TTL_SECONDS to pick up new data.
-_graph_cache: dict[str, Any] | None = None
-_graph_cache_params: tuple | None = None
-_graph_cache_vectors: list[list[float]] = []
-_graph_cache_time: float = 0.0
-_GRAPH_CACHE_TTL_SECONDS = 30  # rebuild from Elastic every 30 seconds
 
 # Index mapping for echo-resolutions
 _RESOLUTIONS_INDEX_MAPPING = {
@@ -219,23 +208,10 @@ async def index_thought(
             document=document,
             refresh="true",
         )
-        # Invalidate graph cache so the next /graph request picks up
-        # the new thought immediately from Elastic.
-        invalidate_graph_cache()
         return True
     except TransportError as exc:
         logger.error(f"Failed to index thought {message_id}: {exc}")
         return False
-
-
-def invalidate_graph_cache() -> None:
-    """Clear the cached graph so the next request recomputes it."""
-    global _graph_cache, _graph_cache_params, _graph_cache_vectors, _graph_cache_time
-    _graph_cache = None
-    _graph_cache_params = None
-    _graph_cache_vectors = []
-    _graph_cache_time = 0.0
-
 
 
 async def delete_thought(message_id: str) -> bool:
@@ -271,7 +247,6 @@ async def delete_thought(message_id: str) -> bool:
     except Exception:
         pass  # resolution may not exist
 
-    invalidate_graph_cache()
     return True
 
 
@@ -816,152 +791,6 @@ async def get_total_theme_count(theme_category: str) -> int:
     except Exception as exc:
         logger.error(f"Failed to get total theme count for {theme_category}: {exc}")
         return 0
-
-
-async def get_graph_data(
-    weeks: int = 4,
-    max_nodes: int = 200,
-    similarity_threshold: float = 0.55,
-) -> dict[str, Any]:
-    """
-    Fetch recent thoughts and compute edges via vector cosine similarity
-    for the graph visualization.
-
-    Results are cached in memory and only recomputed when a new thought
-    is indexed (via invalidate_graph_cache).
-
-    Args:
-        weeks: Number of ISO weeks to look back from the current week.
-        max_nodes: Maximum number of thought nodes to return.
-        similarity_threshold: Minimum cosine similarity for an edge (0.0–1.0).
-
-    Returns:
-        Dict with:
-        - nodes: list of {message_id, humanised_text, theme_category,
-                          timestamp_week, has_resolution}
-        - edges: list of {source, target, similarity}
-
-    PRIVACY: Returns only anonymized/humanized content. No user IDs.
-    """
-    global _graph_cache, _graph_cache_params, _graph_cache_time
-
-    params = (weeks, max_nodes, similarity_threshold)
-    cache_age = time.monotonic() - _graph_cache_time
-    if _graph_cache is not None and _graph_cache_params == params and cache_age < _GRAPH_CACHE_TTL_SECONDS:
-        return _graph_cache
-
-    if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning empty graph")
-        return {"nodes": [], "edges": []}
-
-    today = date.today()
-    iso = today.isocalendar()
-    week_keys = []
-    for offset in range(weeks):
-        w = iso[1] - offset
-        y = iso[0]
-        if w < 1:
-            y -= 1
-            w += 52
-        week_keys.append(f"{y}-W{w:02d}")
-
-    # Fetch recent thoughts
-    query_body: dict[str, Any] = {
-        "size": max_nodes,
-        "query": {
-            "terms": {"timestamp_week": week_keys}
-        },
-        "sort": [{"timestamp_week": "desc"}, {"_doc": "desc"}],
-        "fields": ["sentiment_vector"],
-        "_source": ["message_id", "humanised_text", "theme_category",
-                     "timestamp_week", "has_resolution"],
-    }
-
-    try:
-        response = await _es_client.search(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
-    except Exception as exc:
-        logger.error(f"Failed to fetch graph data: {exc}")
-        return {"nodes": [], "edges": []}
-
-    hits = response["hits"]["hits"]
-    nodes = []
-    vectors: list[list[float]] = []
-
-    for hit in hits:
-        src = hit["_source"]
-        vec = hit.get("fields", {}).get("sentiment_vector")
-        if vec and isinstance(vec, list) and len(vec) > 0:
-            # Elastic sometimes wraps in an extra list
-            actual_vec = vec[0] if isinstance(vec[0], list) else vec
-            vectors.append(actual_vec)
-        else:
-            vectors.append([])
-        nodes.append({
-            "message_id": src["message_id"],
-            "humanised_text": src["humanised_text"],
-            "theme_category": src["theme_category"],
-            "timestamp_week": src.get("timestamp_week", week_keys[0]),
-            "has_resolution": src.get("has_resolution", False),
-        })
-
-    # Compute edges via cosine similarity — numpy matrix multiply
-    # (vectors are unit-normalised, so dot product = cosine similarity)
-    edges = []
-    valid_indices = [i for i, v in enumerate(vectors) if v]
-    if valid_indices:
-        mat = np.array([vectors[i] for i in valid_indices], dtype=np.float32)
-        sim_matrix = mat @ mat.T
-        # Extract upper triangle pairs above threshold
-        edge_set: set[tuple[int, int]] = set()
-        ii, jj = np.where(np.triu(sim_matrix, k=1) >= similarity_threshold)
-        for idx in range(len(ii)):
-            edge_set.add((int(ii[idx]), int(jj[idx])))
-
-        # Ensure every node gets at least 2 edges by adding its top
-        # nearest neighbours even if below the global threshold.
-        # This prevents isolated nodes in the constellation.
-        min_edges_per_node = 2
-        n_valid = len(valid_indices)
-        if n_valid > 1:
-            # Count edges per valid-index position
-            edge_counts: dict[int, int] = dict.fromkeys(range(n_valid), 0)
-            for ri, rj in edge_set:
-                edge_counts[ri] = edge_counts.get(ri, 0) + 1
-                edge_counts[rj] = edge_counts.get(rj, 0) + 1
-
-            for ri in range(n_valid):
-                if edge_counts.get(ri, 0) >= min_edges_per_node:
-                    continue
-                # Find top-k most similar neighbours (excluding self)
-                sims = sim_matrix[ri].copy()
-                sims[ri] = -1  # exclude self
-                top_k = int(np.minimum(min_edges_per_node, n_valid - 1))
-                top_indices = np.argpartition(-sims, top_k)[:top_k]
-                for rj in top_indices:
-                    rj = int(rj)
-                    pair = (min(ri, rj), max(ri, rj))
-                    if pair not in edge_set:
-                        edge_set.add(pair)
-                        edge_counts[ri] = edge_counts.get(ri, 0) + 1
-                        edge_counts[rj] = edge_counts.get(rj, 0) + 1
-
-        for ri, rj in edge_set:
-            ni, nj = valid_indices[ri], valid_indices[rj]
-            edges.append({
-                "source": nodes[ni]["message_id"],
-                "target": nodes[nj]["message_id"],
-                "similarity": round(float(sim_matrix[ri, rj]), 4),
-            })
-
-    result = {"nodes": nodes, "edges": edges}
-    _graph_cache = result
-    _graph_cache_params = params
-    _graph_cache_vectors = vectors
-    _graph_cache_time = time.monotonic()
-    return result
 
 
 async def get_theme_count(theme_category: str) -> int:
