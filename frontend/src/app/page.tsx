@@ -16,7 +16,6 @@ import type {
 } from "@/lib/types";
 import {
   PROCESSING_MIN_DURATION_MS,
-  CARD_STAGGER_DELAY_MS,
   DEMO_FUTURE_LETTER,
   inferThemeFromText,
 } from "@/lib/constants";
@@ -148,7 +147,6 @@ export default function EchoApp() {
 
   const [matchCount, setMatchCount] = useState(0);
   const [similarThoughts, setSimilarThoughts] = useState<ThoughtResponse[]>([]);
-  const [cardsVisible, setCardsVisible] = useState(0);
   const [countAnimDone, setCountAnimDone] = useState(false);
 
 
@@ -156,7 +154,6 @@ export default function EchoApp() {
   const [searchAfterCursor, setSearchAfterCursor] = useState<string[] | undefined>(undefined);
   const [hasMoreThoughts, setHasMoreThoughts] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const staggerBaseRef = useRef(0);
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -321,26 +318,6 @@ export default function EchoApp() {
     refreshHistory();
   }, [refreshHistory]);
 
-  useEffect(() => {
-    if (!countAnimDone || similarThoughts.length === 0) return;
-
-    const base = staggerBaseRef.current;
-    const newCount = similarThoughts.length - base;
-    if (newCount <= 0) return;
-
-    const timers: NodeJS.Timeout[] = [];
-    for (let i = 0; i < newCount; i++) {
-      timers.push(
-        setTimeout(
-          () => setCardsVisible((v: number) => v + 1),
-          CARD_STAGGER_DELAY_MS * i
-        )
-      );
-    }
-    staggerBaseRef.current = similarThoughts.length;
-    return () => timers.forEach(clearTimeout);
-  }, [countAnimDone, similarThoughts.length]);
-
   const handleUnauthorized = useCallback(() => {
     clearKey();
     clearAllData();
@@ -384,10 +361,8 @@ export default function EchoApp() {
 
       // Set count + thoughts in the same batch as setScreen("results") so
       // CountReveal always mounts with the correct targetCount (not 0).
-      staggerBaseRef.current = 0;
       setSimilarThoughts(deduped);
       setMatchCount(initialCount);
-      setCardsVisible(0);
       setCountAnimDone(false);
       setScreen("results");
     };
@@ -663,7 +638,6 @@ export default function EchoApp() {
             {countAnimDone && similarThoughts.length > 0 && (
               <ThoughtCardList
                 thoughts={similarThoughts}
-                visibleCount={cardsVisible}
                 onCardTap={handleCardTap}
                 onLoadMore={loadMoreThoughts}
                 hasMore={hasMoreThoughts}
