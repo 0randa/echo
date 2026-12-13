@@ -201,56 +201,15 @@ async def not_found_handler(request, exc):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request, exc: RequestValidationError):
-    logger = logging.getLogger("echo")
-    logger.error(f"422 Validation Error on {request.url}: {exc.errors()}")
-    return JSONResponse(
-        status_code=422,
-        content={"detail": exc.errors()},
-    )
-
-
-@app.exception_handler(500)
-async def internal_error_handler(request, exc):
-    """
-    Custom 500 handler.
-
-    NOTE: Error details are never included in the response body to avoid
-    leaking implementation details. Raw thought text is discarded before
-    any exception handling occurs.
-    """
-    logger = logging.getLogger("echo")
-    logger.error("Internal server error (HTTP 500)", exc_info=True)
-
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"},
-    )
+    # Pydantic errors can contain entire request bodies, including passwords.
+    errors = [{"type": error["type"]} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.exception_handler(Exception)
-async def global_exception_handler(request, exc):
-    """
-    Global catch-all exception handler for any unhandled exceptions.
-
-    Logs the exception type and traceback for debugging, but never includes
-    exception details in the response body to avoid leaking implementation
-    details or any user data.
-
-    NOTE: Raw thought text is discarded before any exception handling occurs,
-    so it will never appear in logs triggered from this handler.
-    """
-    logger = logging.getLogger("echo")
-    logger.error(
-        "Unhandled exception: %s: %s",
-        type(exc).__name__,
-        exc.__class__.__qualname__,
-        exc_info=True,
-    )
-
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"},
-    )
+async def internal_error_handler(request, exc):
+    logging.getLogger("echo").error("Request failed (%s)", type(exc).__name__)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 if __name__ == "__main__":

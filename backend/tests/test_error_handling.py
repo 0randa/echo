@@ -654,8 +654,6 @@ class TestPrivacyInvariantErrorResponses:
     def test_validation_error_422_is_returned_for_oversized_input(self, client):
         """
         Pydantic validation failures for oversized input must return 422.
-        The response may include the input value (FastAPI default behaviour),
-        but the important requirement is the correct status code.
         """
         oversized_thought = "a" * 1001
 
@@ -665,6 +663,7 @@ class TestPrivacyInvariantErrorResponses:
         )
 
         assert response.status_code == 422
+        assert oversized_thought not in response.text
         data = response.json()
         assert "detail" in data
         # Confirm it's a string length error

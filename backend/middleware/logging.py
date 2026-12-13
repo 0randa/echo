@@ -122,6 +122,8 @@ def setup_application_logging() -> None:
         handlers=[logging.StreamHandler(sys.stdout)],
     )
 
+    logging.getLogger("uvicorn.access").disabled = True
+
     # Set library log levels to reduce noise
     logging.getLogger("elasticsearch").setLevel(logging.WARNING)
     # anthropic SDK removed — NanoGPT calls go through httpx (already silenced below)
