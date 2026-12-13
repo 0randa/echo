@@ -20,7 +20,6 @@ import {
   CARD_STAGGER_DELAY_MS,
   DEMO_FUTURE_LETTER,
   inferThemeFromText,
-  API_BASE_URL,
 } from "@/lib/constants";
 import {
   saveThought,
@@ -261,39 +260,17 @@ export default function EchoApp() {
   const [matchCount, setMatchCount] = useState(0);
   const [liveMatchCount, setLiveMatchCount] = useState(0);
   const [similarThoughts, setSimilarThoughts] = useState<ThoughtResponse[]>([]);
-  const [newThoughtIds, setNewThoughtIds] = useState<Set<string>>(new Set());
   const [cardsVisible, setCardsVisible] = useState(0);
   const [countAnimDone, setCountAnimDone] = useState(false);
 
   const seenThoughtIdsRef = useRef<Set<string>>(new Set());
   const demoLivePoolRef = useRef<ThoughtResponse[]>([...LIVE_DEMO_POOL]);
-  const resultsScrollRef = useRef<HTMLDivElement>(null);
 
   const [currentMessageId, setCurrentMessageId] = useState<string | null>(null);
   const [searchAfterCursor, setSearchAfterCursor] = useState<string[] | undefined>(undefined);
   const [hasMoreThoughts, setHasMoreThoughts] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const staggerBaseRef = useRef(0);
-
-  /** Prepend unseen thoughts to the card list. Returns true if any were added. */
-  const injectNewCards = useCallback((incoming: ThoughtResponse[]): boolean => {
-    const fresh = incoming.filter(
-      (t) => !seenThoughtIdsRef.current.has(t.message_id)
-    );
-    if (fresh.length === 0) return false;
-    fresh.forEach((t) => seenThoughtIdsRef.current.add(t.message_id));
-    const freshIds = new Set(fresh.map((t) => t.message_id));
-    setSimilarThoughts((prev: ThoughtResponse[]) => {
-      // Double-guard: filter against prev in case seenThoughtIdsRef drifted
-      const prevIds = new Set(prev.map((t) => t.message_id));
-      const deduped = fresh.filter((t) => !prevIds.has(t.message_id));
-      return deduped.length > 0 ? [...deduped, ...prev] : prev;
-    });
-    setCardsVisible((prev: number) => prev + fresh.length);
-    setNewThoughtIds(freshIds);
-    setTimeout(() => setNewThoughtIds(new Set()), 5000);
-    return true;
-  }, []);
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -460,93 +437,6 @@ export default function EchoApp() {
     });
   }, [screen, notificationsEnabled]);
 
-  /* Poll for live count + new cards while the results screen is open */
-  useEffect(() => {
-    if (screen !== "results" || !currentThemeCategory) return;
-
-    const poll = async () => {
-      // 1. Update live count from API
-      try {
-        const result = await getThemeCount(currentThemeCategory);
-        setThemeResolutionStats(result);
-        setResultsDataMode(result.isDemo ? "demo" : "live");
-        if (result.count > 0) {
-          setLiveMatchCount((prev: number) =>
-            result.count > prev ? result.count : prev
-          );
-        }
-      } catch {
-        setThemeResolutionStats((prev: ThemeCountSummary | null) =>
-          prev ?? getDemoThemeResolutionSummary(currentThemeCategory)
-        );
-        setResultsDataMode("demo");
-      }
-
-      // 2. Fetch new cards from API (no demo pool fallback)
-      if (currentMessageId) {
-        try {
-          const result = await getSimilarThoughts(currentMessageId);
-          injectNewCards(result.thoughts);
-        } catch {
-          // API unavailable — don't inject fake cards
-        }
-      }
-    };
-
-    const id = setInterval(poll, 15_000);
-    return () => clearInterval(id);
-  }, [screen, currentThemeCategory, currentMessageId, injectNewCards]);
-
-  /* WebSocket connection for real-time thought stream while on results screen */
-  useEffect(() => {
-    if (screen !== "results" || !currentThemeCategory) return;
-    // Skip WebSocket in demo mode — use demo pool injection from polling instead
-    if (currentMessageId?.startsWith("demo-")) return;
-
-    const wsUrl = API_BASE_URL
-      .replace(/^http/, "ws")
-      .replace(/\/api\/v1$/, "") + `/api/v1/thoughts/ws/${currentThemeCategory}`;
-
-    let ws: WebSocket | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let closed = false;
-
-    function connect() {
-      if (closed) return;
-      ws = new WebSocket(wsUrl);
-
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data as string);
-          if (data.type === "new_thought") {
-            injectNewCards([data.thought as ThoughtResponse]);
-            setLiveMatchCount((prev) => prev + 1);
-          }
-        } catch {
-          // Ignore malformed messages
-        }
-      };
-
-      ws.onclose = () => {
-        if (!closed) {
-          reconnectTimer = setTimeout(connect, 3000);
-        }
-      };
-
-      ws.onerror = () => {
-        ws?.close();
-      };
-    }
-
-    connect();
-
-    return () => {
-      closed = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      ws?.close();
-    };
-  }, [screen, currentThemeCategory, currentMessageId, injectNewCards]);
-
   const refreshHistory = useCallback(() => {
     getThoughtHistory().then(setThoughtHistory);
   }, []);
@@ -618,7 +508,6 @@ export default function EchoApp() {
       setRecurrencePattern(findRecurrencePattern(priorThoughts, themeCategory));
       setLiveMatchCount(initialCount);
       setResultsDataMode(initialMode);
-      setNewThoughtIds(new Set());
       const deduped = Array.from(
         new Map(initialThoughts.map((t) => [t.message_id, t])).values()
       );
@@ -1075,32 +964,7 @@ export default function EchoApp() {
       )}
 
       {screen === "results" && (
-        <div className="echo-scroll-area flex-1 overflow-y-auto overflow-x-hidden" ref={resultsScrollRef}>
-          {/* New-thoughts toast — sticky at top, slides in when live cards arrive */}
-          <AnimatePresence>
-            {newThoughtIds.size > 0 && (
-              <motion.div
-                className="sticky top-3 z-20 flex justify-center px-4 pointer-events-none"
-                initial={{ y: -48, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: -48, opacity: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <button
-                  className="pointer-events-auto flex items-center gap-2 rounded-full bg-echo-text px-4 py-2.5 shadow-[0_4px_20px_rgba(44,40,37,0.18)] active:scale-[0.96]"
-                  onClick={() => resultsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
-                >
-                  <span className="inline-block h-2 w-2 rounded-full bg-echo-accent animate-pulse" />
-                  <span className="text-[13px] font-light text-echo-bg">
-                    {newThoughtIds.size === 1
-                      ? "1 new person just shared this feeling"
-                      : `${newThoughtIds.size} new people just shared this feeling`}
-                  </span>
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
+        <div className="echo-scroll-area flex-1 overflow-y-auto overflow-x-hidden">
           <div className="mx-auto max-w-xl">
             <CountReveal
               targetCount={matchCount}
@@ -1216,7 +1080,6 @@ export default function EchoApp() {
               <ThoughtCardList
                 thoughts={visibleResultThoughts}
                 visibleCount={cardsVisible}
-                newThoughtIds={newThoughtIds}
                 onCardTap={handleCardTap}
                 onLoadMore={loadMoreThoughts}
                 hasMore={hasMoreThoughts}
