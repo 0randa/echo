@@ -32,7 +32,6 @@ import {
   getFutureLettersForTheme,
   saveAnchor,
   getSavedAnchorsForTheme,
-  getAllSavedAnchors,
   presenceLevelFromCount,
   getNotificationOptIn,
   setNotificationOptIn,
@@ -147,14 +146,7 @@ export default function EchoApp() {
   const [currentThemeCategory, setCurrentThemeCategory] = useState<string | null>(null);
   const [futureLetterMatch, setFutureLetterMatch] = useState<FutureLetter | null>(null);
   const [savedAnchors, setSavedAnchors] = useState<SavedAnchor[]>([]);
-  const [savedAnchorIds, setSavedAnchorIds] = useState<Set<string>>(new Set());
 
-
-  const refreshSavedAnchorIds = useCallback(() => {
-    getAllSavedAnchors().then((anchors) => {
-      setSavedAnchorIds(new Set(anchors.map((anchor) => anchor.message_id)));
-    });
-  }, []);
 
   useEffect(() => {
     // A saved token cannot unlock the password-derived, memory-only history key.
@@ -245,7 +237,6 @@ export default function EchoApp() {
     clearKey();
     clearJwt();
     setSavedAnchors([]);
-    setSavedAnchorIds(new Set());
     setAuthError("Your session has expired. Please sign in again.");
     setScreen("auth");
   }, []);
@@ -280,7 +271,6 @@ export default function EchoApp() {
       setSavedAnchors(
         anchorsResult.status === "fulfilled" ? anchorsResult.value : []
       );
-      refreshSavedAnchorIds();
 
       // Set count + thoughts in the same batch as setScreen("results") so
       // CountReveal always mounts with the correct targetCount (not 0).
@@ -333,7 +323,7 @@ export default function EchoApp() {
 
     setThoughtText("");
     refreshHistory();
-  }, [thoughtText, thoughtHistory, refreshHistory, handleUnauthorized, refreshSavedAnchorIds]);
+  }, [thoughtText, thoughtHistory, refreshHistory, handleUnauthorized]);
 
   const loadMoreThoughts = useCallback(async () => {
     if (!currentMessageId || isLoadingMore || !hasMoreThoughts) return;
@@ -382,14 +372,12 @@ export default function EchoApp() {
         resolution_text: thought.resolution_text,
       });
 
-      refreshSavedAnchorIds();
-
       if (thought.theme_category === currentThemeCategory) {
         const anchors = await getSavedAnchorsForTheme(thought.theme_category);
         setSavedAnchors(anchors);
       }
     },
-    [currentThemeCategory, refreshSavedAnchorIds]
+    [currentThemeCategory]
   );
 
   const handleAuth = useCallback(
@@ -404,7 +392,6 @@ export default function EchoApp() {
         saveJwt(result.access_token);
         setUserEmail(email);
         refreshHistory();
-        refreshSavedAnchorIds();
         setScreen("home");
       } catch (err) {
         if (err instanceof ApiError) {
@@ -424,7 +411,7 @@ export default function EchoApp() {
         setAuthLoading(false);
       }
     },
-    [refreshHistory, refreshSavedAnchorIds]
+    [refreshHistory]
   );
 
   const handleOnboardingComplete = useCallback(() => {
@@ -465,7 +452,6 @@ export default function EchoApp() {
     clearKey();
     clearJwt();
     setSavedAnchors([]);
-    setSavedAnchorIds(new Set());
     setScreen("auth");
   }, []);
 
@@ -747,11 +733,7 @@ export default function EchoApp() {
           thought={bottomSheetThought}
           onClose={() => setBottomSheetThought(null)}
           onSaveAnchor={handleSaveAnchor}
-          isAnchorSaved={
-            bottomSheetThought
-              ? savedAnchorIds.has(bottomSheetThought.message_id)
-              : false
-          }
+          isAnchorSaved={savedAnchors.some((a) => a.message_id === bottomSheetThought?.message_id)}
         />
 
         {/* Delayed opt-in prompt */}

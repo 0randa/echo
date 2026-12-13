@@ -24,7 +24,6 @@ const NOTIFICATION_OPT_IN_KEY = "echo_notification_opt_in";
 const LAST_PROMPT_DATE_KEY = "echo_last_prompt_date";
 const ADMIN_STATUS_KEY = "echo_is_admin";
 const PERSONA_KEY = "echo_persona";
-const DELETED_IDS_KEY = "echo_deleted_ids";
 
 /** Shape stored for encrypted blobs */
 interface EncryptedBlob {
@@ -172,19 +171,6 @@ function getLastPromptDate(): number {
   return raw ? Number(raw) : 0;
 }
 
-/**
- * Return the first unresolved thought older than RESOLUTION_PROMPT_WEEKS
- * weeks, or null if none exists or the prompt cooldown has not elapsed.
- *
- * This is intentionally synchronous — it reads from the already-hydrated
- * in-memory state represented by localStorage — but because readThoughts()
- * is async we expose a separate async variant used at startup, and a
- * lightweight sync helper that operates on a pre-loaded snapshot when
- * called on the home screen after hydration.
- *
- * Note: page.tsx calls this after the thought history has been loaded into
- * React state, but to avoid a race we provide a standalone async version.
- */
 export async function getNextPromptCandidate(): Promise<LocalThought | null> {
   const lastPrompt = getLastPromptDate();
   const cooldownMs = PROMPT_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
@@ -301,48 +287,21 @@ export async function getFutureLettersForTheme(
   );
 }
 
-export async function getAllFutureLetters(): Promise<FutureLetter[]> {
-  return readFutureLetters();
-}
-
 /* ── Saved anchors ── */
 
 async function readSavedAnchors(): Promise<SavedAnchor[]> {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(SAVED_ANCHORS_KEY);
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-
-    if (isEncryptedBlob(parsed)) {
-      const key = getKey();
-      if (!key) return [];
-      const plaintext = await decrypt(parsed.d);
-      return JSON.parse(plaintext) as SavedAnchor[];
-    }
-
-    const anchors = parsed as SavedAnchor[];
-    if (getKey()) {
-      writeSavedAnchors(anchors).catch(() => {
-        /* migration failure is non-fatal */
-      });
-    }
-    return anchors;
-  } catch {
-    return [];
-  }
+  const raw = localStorage.getItem(SAVED_ANCHORS_KEY);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (isEncryptedBlob(parsed)) return JSON.parse(await decrypt(parsed.d));
+  if (!Array.isArray(parsed)) throw new Error("Invalid local history");
+  await writeSavedAnchors(parsed);
+  return parsed;
 }
 
 async function writeSavedAnchors(anchors: SavedAnchor[]): Promise<void> {
-  if (typeof window === "undefined") return;
-  const json = JSON.stringify(anchors);
-  if (getKey()) {
-    const blob: EncryptedBlob = { v: 1, d: await encrypt(json) };
-    localStorage.setItem(SAVED_ANCHORS_KEY, JSON.stringify(blob));
-  } else {
-    localStorage.setItem(SAVED_ANCHORS_KEY, json);
-  }
+  const blob: EncryptedBlob = { v: 1, d: await encrypt(JSON.stringify(anchors)) };
+  localStorage.setItem(SAVED_ANCHORS_KEY, JSON.stringify(blob));
 }
 
 export async function saveAnchor(
@@ -365,10 +324,6 @@ export async function getSavedAnchorsForTheme(
   return (await readSavedAnchors()).filter(
     (anchor) => anchor.theme_category === themeCategory
   );
-}
-
-export async function getAllSavedAnchors(): Promise<SavedAnchor[]> {
-  return readSavedAnchors();
 }
 
 /* ── Presence level (pure computation — remains sync) ── */
