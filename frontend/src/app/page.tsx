@@ -40,8 +40,6 @@ import {
   setNotificationOptIn,
   getNextPromptCandidate,
   setLastPromptDate,
-  getPersona,
-  setPersona as savePersonaToStorage,
 } from "@/lib/storage";
 import { initializeKey, clearKey } from "@/lib/crypto";
 import {
@@ -77,7 +75,6 @@ import { SafetyBanner } from "@/components/echo/SafetyBanner";
 import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
-import { getSafePersona } from "@/lib/persona";
 
 /* ── Screen ↔ URL path mapping ── */
 const SCREEN_TO_PATH: Partial<Record<AppScreen, string>> = {
@@ -142,7 +139,6 @@ export default function EchoApp() {
   const [bottomSheetThought, setBottomSheetThought] =
     useState<ThoughtResponse | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => getNotificationOptIn());
-  const [persona, setPersona] = useState(() => getPersona());
   const [promptThought, setPromptThought] = useState<LocalThought | null>(null);
 
   const [matchCount, setMatchCount] = useState(0);
@@ -368,10 +364,8 @@ export default function EchoApp() {
     };
 
     try {
-      const safePersona = getSafePersona(persona);
-
-      const result = await submitThought(rawText, safePersona);
-      await saveThought(result.message_id, rawText, result.theme_category, result.match_count, result.anonymised_text, safePersona);
+      const result = await submitThought(rawText);
+      await saveThought(result.message_id, rawText, result.theme_category, result.match_count, result.anonymised_text);
       setMatchCount(result.match_count);
       setSimilarThoughts(result.similar_thoughts);
       setCurrentMessageId(result.message_id);
@@ -732,11 +726,6 @@ export default function EchoApp() {
                 setNotificationOptIn(enabled);
               }}
               notificationsEnabled={notificationsEnabled}
-              persona={persona}
-              onPersonaChange={(newPersona) => {
-                setPersona(newPersona);
-                savePersonaToStorage(newPersona);
-              }}
             />
           </motion.div>
         )}
