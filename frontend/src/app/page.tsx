@@ -43,8 +43,6 @@ import {
   setNotificationOptIn,
   getNextPromptCandidate,
   setLastPromptDate,
-  saveAdminStatus,
-  getAdminStatus,
   getPersona,
   setPersona as savePersonaToStorage,
 } from "@/lib/storage";
@@ -79,13 +77,10 @@ import { CountReveal } from "@/components/echo/CountReveal";
 import { ThoughtCardList } from "@/components/echo/ThoughtCard";
 import { BottomSheet } from "@/components/echo/BottomSheet";
 import { HistoryPanel } from "@/components/echo/HistoryPanel";
-import { TrendsPanel } from "@/components/echo/TrendsPanel";
 import { AccountPanel } from "@/components/echo/AccountPanel";
 import { AboutPanel } from "@/components/echo/AboutPanel";
 import { PrivacyPanel } from "@/components/echo/PrivacyPanel";
-import { AdminPanel } from "@/components/echo/AdminPanel";
 import { MenuOverlay } from "@/components/echo/MenuOverlay";
-import { WeeklyThemesPanel } from "@/components/echo/WeeklyThemesPanel";
 import { HamburgerButton } from "@/components/echo/HamburgerButton";
 import { OnboardingScreen } from "@/components/echo/OnboardingScreen";
 import { AuthScreen } from "@/components/echo/AuthScreen";
@@ -97,19 +92,14 @@ import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { ThemeResolutionAggregateBanner } from "@/components/echo/ThemeResolutionAggregateBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
 import { SurroundingTopics } from "@/components/echo/SurroundingTopics";
-import { ThoughtGraph } from "@/components/echo/ThoughtGraph";
 import { getSafePersona } from "@/lib/persona";
 
 /* ── Screen ↔ URL path mapping ── */
 const SCREEN_TO_PATH: Partial<Record<AppScreen, string>> = {
   thoughts: "/thoughts",
-  graph: "/constellation",
-  trends: "/trends",
-  weeklyThemes: "/weekly-themes",
   account: "/account",
   about: "/about",
   privacy: "/privacy",
-  admin: "/admin",
 };
 
 const PATH_TO_SCREEN: Record<string, AppScreen> = Object.fromEntries(
@@ -308,7 +298,6 @@ export default function EchoApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [userEmail, setUserEmail] = useState("user@example.com");
-  const [isAdmin, setIsAdmin] = useState(false);
 
   const [thoughtHistory, setThoughtHistory] = useState<LocalThought[]>([]);
   const [presenceLevel, setPresenceLevel] = useState<PresenceLevel>(0);
@@ -354,7 +343,6 @@ export default function EchoApp() {
     } else if (!hasToken) {
       setScreen("auth");
     } else {
-      setIsAdmin(getAdminStatus());
       // Check if the URL path maps to a panel screen
       const pathname = window.location.pathname;
       const targetScreen = PATH_TO_SCREEN[pathname];
@@ -788,9 +776,6 @@ export default function EchoApp() {
         saveJwt(result.access_token);
         await initializeKey(password, email);
         setUserEmail(email);
-        const admin = result.is_admin ?? false;
-        saveAdminStatus(admin);
-        setIsAdmin(admin);
         refreshHistory();
         refreshSavedAnchorIds();
         setScreen("home");
@@ -1003,9 +988,9 @@ export default function EchoApp() {
       futureLetterMatch != null);
 
   const isMainScreen = screen === "home" || screen === "results" || screen === "topic";
-  const PANEL_SCREENS: AppScreen[] = ["thoughts", "trends", "weeklyThemes", "graph", "account", "about", "privacy", "admin"];
+  const PANEL_SCREENS: AppScreen[] = ["thoughts", "account", "about", "privacy"];
   const isPanel = PANEL_SCREENS.includes(screen);
-  const showTopBar = isMainScreen || (isPanel && screen !== "graph");
+  const showTopBar = isMainScreen;
 
   const PANEL_TRANSITION = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   const PANEL_VARIANTS = {
@@ -1308,53 +1293,6 @@ export default function EchoApp() {
           </motion.div>
         )}
 
-        {screen === "trends" && (
-          <motion.div
-            key="trends"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <TrendsPanel thoughts={thoughtHistory} onBack={handleBackToHome} />
-          </motion.div>
-        )}
-
-        {screen === "weeklyThemes" && (
-          <motion.div
-            key="weeklyThemes"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <WeeklyThemesPanel
-              onBack={handleBackToHome}
-              onThemeSelect={(themeKey) => {
-                handleTopicOpen(themeKey);
-              }}
-            />
-          </motion.div>
-        )}
-
-        {screen === "graph" && (
-          <motion.div
-            key={`graph-${thoughtHistory.length}`}
-            className="absolute inset-0 z-40 flex flex-col"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <ThoughtGraph onBack={handleBackToHome} />
-          </motion.div>
-        )}
-
         {screen === "account" && (
           <motion.div
             key="account"
@@ -1411,19 +1349,6 @@ export default function EchoApp() {
           </motion.div>
         )}
 
-        {screen === "admin" && (
-          <motion.div
-            key="admin"
-            className="absolute inset-0 z-40 flex flex-col bg-echo-bg"
-            variants={PANEL_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={PANEL_TRANSITION}
-          >
-            <AdminPanel onBack={handleBackToHome} />
-          </motion.div>
-        )}
       </AnimatePresence>
     </>
   );
@@ -1444,13 +1369,6 @@ export default function EchoApp() {
             <span className="mx-auto font-serif text-sm font-light tracking-[3px] text-echo-text-muted opacity-60">
               echo
             </span>
-            <div className="w-10 flex justify-end" aria-hidden={!isAdmin}>
-              {isAdmin && (
-                <span className="rounded-full bg-echo-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-widest text-echo-accent">
-                  admin
-                </span>
-              )}
-            </div>
           </div>
         )}
 
@@ -1492,7 +1410,6 @@ export default function EchoApp() {
           {menuOpen && (
             <MenuOverlay
               mode="sidebar"
-              isAdmin={isAdmin}
               onNavigate={(target) => {
                 setMenuOpen(false);
                 handleNavigate(target);
@@ -1527,11 +1444,6 @@ export default function EchoApp() {
               onClick={() => setMenuOpen((prev: boolean) => !prev)}
             />
             <div className="flex-1" />
-            {isAdmin && (
-              <span className="rounded-full bg-echo-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-widest text-echo-accent">
-                admin
-              </span>
-            )}
           </div>
         )}
 
@@ -1540,7 +1452,6 @@ export default function EchoApp() {
           {menuOpen && (
             <MenuOverlay
               mode="fullscreen"
-              isAdmin={isAdmin}
               onNavigate={(target) => {
                 setMenuOpen(false);
                 handleNavigate(target);

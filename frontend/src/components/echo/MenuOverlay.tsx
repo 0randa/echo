@@ -2,17 +2,7 @@
 
 import { useEffect } from "react";
 import { motion } from "framer-motion";
-import {
-  MessageSquare,
-  TrendingUp,
-  User,
-  Info,
-  ChevronRight,
-  Settings,
-  X,
-  Waypoints,
-  CalendarDays,
-} from "lucide-react";
+import { MessageSquare, User, Info, ChevronRight, X } from "lucide-react";
 
 import type { AppScreen } from "@/lib/types";
 
@@ -22,7 +12,6 @@ interface MenuItem {
   id: AppScreen;
   label: string;
   icon: React.ReactNode;
-  path: string;
 }
 
 const MENU_ITEMS: MenuItem[] = [
@@ -30,33 +19,18 @@ const MENU_ITEMS: MenuItem[] = [
     id: "thoughts",
     label: "Past thoughts",
     icon: <MessageSquare size={22} />,
-    path: "/thoughts",
   },
-  { id: "graph", label: "Constellation", icon: <Waypoints size={22} />, path: "/constellation" },
-  { id: "trends", label: "Trends", icon: <TrendingUp size={22} />, path: "/trends" },
-  {
-    id: "weeklyThemes",
-    label: "This week's themes",
-    icon: <CalendarDays size={22} />,
-    path: "/weekly-themes",
-  },
-  { id: "account", label: "Account", icon: <User size={22} />, path: "/account" },
-  { id: "about", label: "About Echo", icon: <Info size={22} />, path: "/about" },
+  { id: "account", label: "Account", icon: <User size={22} /> },
+  { id: "about", label: "About Echo", icon: <Info size={22} /> },
 ];
 
 interface MenuOverlayProps {
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
   mode?: "fullscreen" | "sidebar";
-  isAdmin?: boolean;
 }
 
-export function MenuOverlay({
-  onNavigate,
-  onClose,
-  mode = "fullscreen",
-  isAdmin = false,
-}: MenuOverlayProps) {
+export function MenuOverlay({ onNavigate, onClose, mode = "fullscreen" }: MenuOverlayProps) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -68,18 +42,10 @@ export function MenuOverlay({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-
   const handleItemClick = (screen: AppScreen) => {
     onClose();
     onNavigate(screen);
   };
-
-  const menuItems: MenuItem[] = [
-    ...MENU_ITEMS,
-    ...(isAdmin
-      ? [{ id: "admin" as AppScreen, label: "Admin", icon: <Settings size={22} />, path: "/admin" }]
-      : []),
-  ];
 
   if (mode === "sidebar") {
     return (
@@ -121,7 +87,7 @@ export function MenuOverlay({
           </div>
 
           <nav className="mt-4 flex flex-1 flex-col gap-1 px-3">
-            {menuItems.map((item, index) => (
+            {MENU_ITEMS.map((item, index) => (
               <motion.button
                 key={item.id}
                 className="flex w-full items-center gap-4 rounded-2xl px-3 py-3.5 text-left font-sans text-[15px] font-normal text-echo-text transition-colors hover:bg-echo-bg-warm active:bg-echo-bg-warm"
@@ -138,10 +104,7 @@ export function MenuOverlay({
                   {item.icon}
                 </div>
                 {item.label}
-                <ChevronRight
-                  size={18}
-                  className="ml-auto text-echo-text-muted"
-                />
+                <ChevronRight size={18} className="ml-auto text-echo-text-muted" />
               </motion.button>
             ))}
           </nav>
@@ -184,7 +147,7 @@ export function MenuOverlay({
       </div>
 
       <nav className="mt-5 flex flex-1 flex-col gap-1">
-        {menuItems.map((item, index) => (
+        {MENU_ITEMS.map((item, index) => (
           <motion.button
             key={item.id}
             className="flex w-full items-center gap-4 rounded-2xl p-4.5 text-left font-sans text-[17px] font-normal text-echo-text transition-colors active:bg-echo-bg-warm"
@@ -201,10 +164,7 @@ export function MenuOverlay({
               {item.icon}
             </div>
             {item.label}
-            <ChevronRight
-              size={20}
-              className="ml-auto text-echo-text-muted"
-            />
+            <ChevronRight size={20} className="ml-auto text-echo-text-muted" />
           </motion.button>
         ))}
       </nav>
