@@ -15,8 +15,6 @@ import type {
 } from "@/lib/types";
 import {
   PROCESSING_MIN_DURATION_MS,
-  DEMO_FUTURE_LETTER,
-  inferThemeFromText,
 } from "@/lib/constants";
 import {
   saveThought,
@@ -73,39 +71,6 @@ import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
 
-/* ── Demo seed data for when backend is unavailable ── */
-const SEED_THOUGHTS: ThoughtResponse[] = [
-  { message_id: "t1", humanised_text: "There's this constant feeling that I'm falling behind while everyone around me seems to be moving forward effortlessly. I compare myself to others and wonder if I'll ever measure up to where I should be.", theme_category: "comparison", has_resolution: true, resolution_text: "I started writing down three things I did well each week, no matter how small. After a couple of months, I realised I was comparing my beginning to everyone else's middle. The comparison didn't stop completely but it lost its teeth.", similarity_score: 0.94 },
-  { message_id: "t2", humanised_text: "I feel invisible at work. I contribute ideas and effort but it's like nobody notices. The recognition always goes to someone louder, someone more confident, and I'm left wondering if my work even matters.", theme_category: "professional_worth", has_resolution: false, similarity_score: 0.82 },
-  { message_id: "t3", humanised_text: "Sometimes I lie awake replaying every awkward thing I've ever said in a conversation. The shame hits me physically and I convince myself everyone remembers those moments as vividly as I do.", theme_category: "self_worth", has_resolution: true, resolution_text: "Honestly what helped was asking a close friend if they remembered a specific moment I'd been agonizing over for years. They had absolutely no idea what I was talking about. That one conversation did more than months of overthinking.", similarity_score: 0.91 },
-  { message_id: "t4", humanised_text: "I moved to a new city for an opportunity that felt right at the time but now I'm surrounded by strangers and the loneliness is heavier than I expected. I smile through the day and fall apart at night.", theme_category: "relationship_loss", has_resolution: false, similarity_score: 0.78 },
-  { message_id: "t5", humanised_text: "My family expects me to follow a path I never chose. Every conversation turns into pressure about careers, relationships, timelines. I love them but I feel like I'm disappearing into their version of who I should be.", theme_category: "family_pressure", has_resolution: true, resolution_text: "I wrote a letter to my parents. Not to send — just for me. It helped me separate what I actually wanted from what I thought I was supposed to want. Then I had one honest conversation. Just one. It didn't fix everything but it cracked the door open.", similarity_score: 0.88 },
-  { message_id: "t6", humanised_text: "I keep starting things with so much energy and then abandoning them halfway through. Projects, hobbies, relationships. I'm terrified that I'm fundamentally incapable of following through on anything that matters.", theme_category: "self_worth", has_resolution: false, similarity_score: 0.65 },
-  { message_id: "t7", humanised_text: "There's a person in my life who makes me feel small in ways that are hard to explain to anyone else. It's not dramatic or obvious — it's subtle, constant, and I'm starting to believe the things they imply about me.", theme_category: "relationship_loss", has_resolution: true, resolution_text: "I started keeping a note on my phone of every time they said something that made me feel bad. Reading it back after a month made the pattern undeniable. It's easier to trust your own perception when you have the receipts.", similarity_score: 0.79 },
-  { message_id: "t8", humanised_text: "I graduated months ago and still don't know what I'm doing. Everyone posts about their new jobs and achievements and I'm here applying to things I don't even want, wondering if the version of me that had ambitions still exists somewhere.", theme_category: "professional_worth", has_resolution: false, similarity_score: 0.72 },
-  { message_id: "t9", humanised_text: "I catch myself performing happiness around people because the alternative — being honest about how I feel — sounds exhausting and risky. I'm tired of being the person who's always fine.", theme_category: "self_worth", has_resolution: false, similarity_score: 0.58 },
-  { message_id: "t10", humanised_text: "I helped someone through the hardest time of their life and when I needed the same they weren't there. The imbalance in who I am for others versus who they are for me is a loneliness I can't articulate.", theme_category: "relationship_loss", has_resolution: true, resolution_text: "I had to grieve the friendship I thought I had separately from the person. Once I stopped expecting reciprocity from that specific person, I could actually see the people who do show up for me. They were there all along.", similarity_score: 0.85 },
-  { message_id: "t11", humanised_text: "I look at old photos of myself and feel a deep sadness for how harshly I judged that person. I was so much kinder to everyone else than I was to myself, and I'm still doing it.", theme_category: "self_worth", has_resolution: false, similarity_score: 0.62 },
-  { message_id: "t12", humanised_text: "I've been told I'm too sensitive my whole life and I've started to believe it. But what if I'm not too much — what if the people around me are just not enough?", theme_category: "self_worth", has_resolution: true, resolution_text: "Finding one person who appreciated my sensitivity instead of tolerating it changed everything. You don't need everyone to understand you. You need the right ones.", similarity_score: 0.93 },
-];
-const SEED_MATCH_COUNT = 847;
-
-/**
- * Ensures the demo Future You seed letter exists in localStorage.
- * Only writes if no letter for the seed theme already exists,
- * so user-written letters are never overwritten.
- */
-async function seedDemoFutureLetter() {
-  const existing = await getFutureLettersForTheme(DEMO_FUTURE_LETTER.theme_category);
-  if (existing.length === 0) {
-    await saveFutureLetter(
-      DEMO_FUTURE_LETTER.message_id,
-      DEMO_FUTURE_LETTER.theme_category,
-      DEMO_FUTURE_LETTER.letter_text
-    );
-  }
-}
-
 async function hapticTap() {
   if (Capacitor.isNativePlatform()) {
     const { Haptics, ImpactStyle } = await import("@capacitor/haptics");
@@ -136,6 +101,7 @@ export default function EchoApp() {
   const [hasMoreThoughts, setHasMoreThoughts] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
+  const [submitError, setSubmitError] = useState(false);
   const [notice, setNotice] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -260,6 +226,7 @@ export default function EchoApp() {
     if (!thoughtText.trim()) return;
 
     hapticTap();
+    setSubmitError(false);
     const rawText = thoughtText;
     setInputOpen(false);
     setScreen("processing");
@@ -314,27 +281,10 @@ export default function EchoApp() {
         setAuthError("Your session has expired. Please sign in again.");
         return;
       }
-      if (err instanceof ApiError && err.status === 422) {
-        setScreen("home");
-        setInputOpen(true);
-        return;
-      }
-      // Server/network errors — fall back to demo data so the demo still works
-      const demoId = "demo-" + Date.now();
-      const demoTheme = inferThemeFromText(rawText, "self_worth");
-      await saveThought(demoId, rawText, demoTheme, SEED_MATCH_COUNT);
-      setMatchCount(SEED_MATCH_COUNT);
-      setSimilarThoughts(SEED_THOUGHTS);
-      setCurrentMessageId(demoId);
-      setSearchAfterCursor(undefined);
-      setHasMoreThoughts(false);
-
-      await seedDemoFutureLetter();
-
-      const elapsed = Date.now() - processingStart;
-      const remainingDelay = Math.max(0, PROCESSING_MIN_DURATION_MS - elapsed);
-
-      setTimeout(() => showResults(demoTheme, SEED_MATCH_COUNT, SEED_THOUGHTS), remainingDelay);
+      setSubmitError(true);
+      setScreen("home");
+      setInputOpen(true);
+      return;
     }
 
     setThoughtText("");
@@ -749,10 +699,17 @@ export default function EchoApp() {
         {/* Thought input */}
         <ThoughtInput
           isOpen={inputOpen && screen === "home"}
+          error={submitError}
           value={thoughtText}
-          onChange={setThoughtText}
+          onChange={(text) => {
+            setThoughtText(text);
+            setSubmitError(false);
+          }}
           onSubmit={handleSubmitThought}
-          onClose={() => setInputOpen(false)}
+          onClose={() => {
+            setInputOpen(false);
+            setSubmitError(false);
+          }}
         />
 
         {/* Bottom sheet */}

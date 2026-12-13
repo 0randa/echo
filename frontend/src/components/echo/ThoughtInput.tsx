@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, X, Mic, MicOff } from "lucide-react";
+import { Send, X } from "lucide-react";
 
-import { MAX_THOUGHT_LENGTH } from "@/lib/constants";
+import { SafetyBanner } from "./SafetyBanner";
+import { inferThemeFromText, MAX_THOUGHT_LENGTH } from "@/lib/constants";
 import { useTheme } from "@/lib/theme";
-import { useSpeechRecognition } from "../../hooks/useSpeechRecognition";
 
 interface ThoughtInputProps {
+  error: boolean;
   isOpen: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -20,6 +21,7 @@ interface ThoughtInputProps {
 const WARN_THRESHOLD = 250;
 
 export function ThoughtInput({
+  error,
   isOpen,
   value,
   onChange,
@@ -28,56 +30,12 @@ export function ThoughtInput({
 }: ThoughtInputProps) {
   const { theme } = useTheme();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { isListening, transcript, isSupported, toggleListening, stopListening } = useSpeechRecognition();
-  const preRecordValueRef = useRef("");
-  const [showLimitWarning, setShowLimitWarning] = useState(false);
-
   useEffect(() => {
-    if (isListening && value.length >= MAX_THOUGHT_LENGTH) {
-      stopListening();
-      // Use setTimeout to avoid synchronous setState warning during render
-      setTimeout(() => setShowLimitWarning(true), 0);
-    }
-  }, [value.length, isListening, stopListening]);
-
-  useEffect(() => {
-    if (showLimitWarning) {
-      const timer = setTimeout(() => setShowLimitWarning(false), 3500);
-      return () => clearTimeout(timer);
-    }
-  }, [showLimitWarning]);
-
-  useEffect(() => {
-    if (isOpen && textareaRef.current && !isListening) {
+    if (isOpen && textareaRef.current) {
       const timer = setTimeout(() => textareaRef.current?.focus(), 300);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, isListening]);
-
-  const handleMicClick = () => {
-    if (!isListening) {
-      preRecordValueRef.current = value;
-    }
-    toggleListening();
-  };
-
-  useEffect(() => {
-    if (isListening && transcript) {
-      const baseText = preRecordValueRef.current;
-      const separator =
-        baseText && !baseText.endsWith(" ") && baseText.length > 0 && !baseText.endsWith("\n")
-          ? " "
-          : "";
-      const newText = baseText + separator + transcript;
-      onChange(newText.slice(0, MAX_THOUGHT_LENGTH));
-    }
-  }, [transcript, isListening, onChange]);
-
-  useEffect(() => {
-    if (!isOpen && isListening) {
-      toggleListening();
-    }
-  }, [isOpen, isListening, toggleListening]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -110,9 +68,7 @@ export function ThoughtInput({
         <motion.div
           className="fixed inset-0 z-70 flex flex-col items-center justify-center p-6"
           style={{
-            background: theme === "dark"
-              ? "#1A1816"
-              : "rgba(250, 247, 242, 0.97)",
+            background: theme === "dark" ? "#1A1816" : "rgba(250, 247, 242, 0.97)",
             backdropFilter: theme === "dark" ? "none" : "blur(24px)",
             WebkitBackdropFilter: theme === "dark" ? "none" : "blur(24px)",
           }}
@@ -133,7 +89,7 @@ export function ThoughtInput({
 
           {/* Input area */}
           <motion.div
-            className="w-full max-w-lg"
+            className="w-full max-w-lg max-h-[85dvh] overflow-y-auto"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
@@ -142,12 +98,18 @@ export function ThoughtInput({
             }}
           >
             <div className="rounded-[22px] bg-white dark:bg-white/10 shadow-[0_6px_32px_rgba(44,40,37,0.07)] dark:shadow-[0_6px_32px_rgba(0,0,0,0.3)]">
+              {error && (
+                <>
+                  <p className="px-5 pt-4 text-sm text-echo-text" role="alert">
+                    Couldn’t find matches. Your draft is still here. Please try again.
+                  </p>
+                  <SafetyBanner themeCategory={inferThemeFromText(value)} />
+                </>
+              )}
               <textarea
                 ref={textareaRef}
                 value={value}
-                onChange={(e) =>
-                  onChange(e.target.value.slice(0, MAX_THOUGHT_LENGTH))
-                }
+                onChange={(e) => onChange(e.target.value.slice(0, MAX_THOUGHT_LENGTH))}
                 onKeyDown={handleKeyDown}
                 placeholder="What's weighing on you right now?"
                 className="w-full min-h-[120px] rounded-t-[22px] border-none bg-transparent px-[22px] pt-[22px] pb-1 font-sans text-base font-light leading-relaxed text-echo-text dark:text-white outline-none resize-none placeholder:italic placeholder:text-echo-text-muted dark:placeholder:text-white/30"
@@ -156,18 +118,6 @@ export function ThoughtInput({
 
               <div className="flex items-center justify-between px-[22px] pb-[16px]">
                 <div className="flex items-center gap-2">
-                  <AnimatePresence>
-                    {showLimitWarning && (
-                      <motion.span
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: 10 }}
-                        className="text-xs font-medium text-red-500"
-                      >
-                        Max length reached
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
                   <span
                     className="text-xs tabular-nums font-normal transition-colors"
                     style={{
@@ -179,24 +129,9 @@ export function ThoughtInput({
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {isSupported && (
-                    <button
-                      onClick={handleMicClick}
-                      className={`flex h-[42px] w-[42px] items-center justify-center rounded-full transition-all active:scale-[0.93] ${
-                        isListening
-                          ? "bg-red-50 text-red-500 shadow-[0_4px_16px_rgba(239,68,68,0.2)]"
-                          : "bg-black/5 text-echo-text-soft hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
-                      }`}
-                      title={isListening ? "Stop listening" : "Start dictating"}
-                      aria-label={isListening ? "Stop dictating" : "Start dictating"}
-                    >
-                      {isListening ? <MicOff size={18} className="animate-pulse" /> : <Mic size={18} />}
-                    </button>
-                  )}
                   <button
                     disabled={!isSubmittable}
                     onClick={() => {
-                      if (isListening) toggleListening();
                       onSubmit();
                     }}
                     className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-echo-accent dark:bg-[#D4896A] text-white shadow-[0_4px_16px_rgba(200,133,108,0.3)] dark:shadow-[0_6px_24px_rgba(212,137,106,0.5)] transition-all active:scale-[0.93] disabled:opacity-35"
