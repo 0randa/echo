@@ -26,7 +26,7 @@ httpx>=0.27.0,<0.28.0
 sentence-transformers==3.0.1
 
 # Database ORM for account storage
-sqlalchemy==2.0.29
+sqlalchemy[asyncio]==2.0.29
 asyncpg==0.29.0
 psycopg2-binary==2.9.9
 aiosqlite==0.20.0

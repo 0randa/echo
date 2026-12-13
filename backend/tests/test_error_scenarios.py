@@ -41,7 +41,7 @@ class TestAnonymiserUnavailable:
         OllamaConnectionError from anonymize_text must surface as HTTP 503.
         """
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError(
                 "Could not connect to Ollama. Is it running?"
@@ -58,7 +58,7 @@ class TestAnonymiserUnavailable:
     def test_anonymiser_connection_error_detail_is_user_friendly(self, client):
         """Error detail must be descriptive and mention unavailability."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Could not connect to Ollama."),
         ):
@@ -72,7 +72,7 @@ class TestAnonymiserUnavailable:
     def test_anonymiser_connection_error_no_raw_text_in_response(self, client):
         """CRITICAL PRIVACY: raw input text must NOT appear in the error response."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Could not connect to Ollama."),
         ):
@@ -91,7 +91,7 @@ class TestAnonymiserTimeout:
     def test_anonymiser_timeout_returns_503(self, client):
         """OllamaTimeoutError from anonymize_text must surface as HTTP 503."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaTimeoutError("Ollama request timed out."),
         ):
@@ -104,7 +104,7 @@ class TestAnonymiserTimeout:
     def test_anonymiser_timeout_detail_is_user_friendly(self, client):
         """Timeout error detail must mention timeout or service."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaTimeoutError("Ollama request timed out."),
         ):
@@ -118,7 +118,7 @@ class TestAnonymiserTimeout:
     def test_anonymiser_timeout_no_raw_text_in_response(self, client):
         """CRITICAL PRIVACY: raw input text must NOT appear in timeout error."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaTimeoutError("Ollama request timed out."),
         ):

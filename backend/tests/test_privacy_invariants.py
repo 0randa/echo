@@ -292,7 +292,7 @@ class TestNoRawTextInLogs:
         PRIVACY: When thought submission fails, raw text must not appear in logs.
         """
         with caplog.at_level(logging.DEBUG, logger="echo"):
-            with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon:
+            with patch("services.anonymiser.anonymize_text") as mock_anon:
                 mock_anon.side_effect = OllamaConnectionError("service down")
 
                 client.post(
@@ -323,7 +323,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 503 from anonymiser failure must not contain raw thought text.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon:
+        with patch("services.anonymiser.anonymize_text") as mock_anon:
             mock_anon.side_effect = OllamaConnectionError("service unavailable")
 
             response = client.post(
@@ -343,7 +343,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 503 from anonymiser timeout must not contain raw thought text.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon:
+        with patch("services.anonymiser.anonymize_text") as mock_anon:
             mock_anon.side_effect = OllamaTimeoutError("timed out")
 
             response = client.post(
@@ -363,7 +363,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 502 from anonymiser invalid response must not contain raw text.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon:
+        with patch("services.anonymiser.anonymize_text") as mock_anon:
             mock_anon.side_effect = OllamaResponseError("invalid response")
 
             response = client.post(
@@ -383,7 +383,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 502 from humanisation failure must not contain raw thought text.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon, \
+        with patch("services.anonymiser.anonymize_text") as mock_anon, \
              patch("routers.thoughts.ai.humanize_and_classify") as mock_hc:
             mock_anon.return_value = ANONYMISED_TEXT
             mock_hc.side_effect = Exception("Claude API error")
@@ -405,7 +405,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 502 from theme classification failure must not expose raw text.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon, \
+        with patch("services.anonymiser.anonymize_text") as mock_anon, \
              patch("routers.thoughts.ai.humanize_and_classify") as mock_hc:
             mock_anon.return_value = ANONYMISED_TEXT
             mock_hc.side_effect = Exception("classification failed")
@@ -427,7 +427,7 @@ class TestNoRawTextInErrorResponses:
         """
         PRIVACY: HTTP 503 from resolution anonymiser failure must not expose raw text.
         """
-        with patch("routers.resolution.anonymiser_service.anonymize_text") as mock_anon:
+        with patch("services.anonymiser.anonymize_text") as mock_anon:
             mock_anon.side_effect = OllamaConnectionError("service unavailable")
 
             response = client.post(
@@ -453,7 +453,7 @@ class TestNoRawTextInErrorResponses:
         The detail field must describe the error category, not reflect any
         user-supplied input.
         """
-        with patch("routers.thoughts.anonymiser_service.anonymize_text") as mock_anon:
+        with patch("services.anonymiser.anonymize_text") as mock_anon:
             mock_anon.side_effect = OllamaConnectionError("service unavailable")
 
             response = client.post(
@@ -504,7 +504,7 @@ class TestForbiddenFieldsNeverInElastic:
         _SEEDED_VECTOR = [0.1] * 384
 
         with patch.object(elastic_module, "_es_client", mock_es_client), \
-             patch("routers.thoughts.anonymiser_service.anonymize_text", return_value=ANONYMISED_TEXT), \
+             patch("services.anonymiser.anonymize_text", return_value=ANONYMISED_TEXT), \
              patch("routers.thoughts.ai.humanize_and_classify", return_value=(HUMANISED_TEXT, THEME)), \
              patch("routers.thoughts.embeddings.embed", return_value=_SEEDED_VECTOR):
 
@@ -540,7 +540,7 @@ class TestForbiddenFieldsNeverInElastic:
         _SEEDED_VECTOR = [0.1] * 384
 
         with patch.object(elastic_module, "_es_client", mock_es_client), \
-             patch("routers.thoughts.anonymiser_service.anonymize_text", return_value=ANONYMISED_TEXT), \
+             patch("services.anonymiser.anonymize_text", return_value=ANONYMISED_TEXT), \
              patch("routers.thoughts.ai.humanize_and_classify", return_value=(HUMANISED_TEXT, THEME)), \
              patch("routers.thoughts.embeddings.embed", return_value=_SEEDED_VECTOR):
 
@@ -569,7 +569,7 @@ class TestForbiddenFieldsNeverInElastic:
         mock_es_client.update.return_value = {"result": "updated"}
 
         with patch.object(elastic_module, "_es_client", mock_es_client), \
-             patch("routers.resolution.anonymiser_service.anonymize_text", return_value=ANONYMISED_TEXT):
+             patch("services.anonymiser.anonymize_text", return_value=ANONYMISED_TEXT):
 
             client = TestClient(app)
             client.post(

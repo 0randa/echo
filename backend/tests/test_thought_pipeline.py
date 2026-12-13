@@ -56,7 +56,7 @@ def _make_search_result(
 def _standard_pipeline_mocks():
     """Return a context manager stack that patches the full thought pipeline."""
     return (
-        patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock),
+        patch("services.anonymiser.anonymize_text", new_callable=AsyncMock),
         patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock),
         patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
         patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -75,7 +75,7 @@ class TestSubmitThoughtHappyPath:
     def test_response_shape_has_required_fields(self, client):
         """Response must contain message_id, theme_category, match_count, similar_thoughts, search_after."""
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+            patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
             patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock) as mock_hc,
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -103,7 +103,7 @@ class TestSubmitThoughtHappyPath:
     def test_response_values_are_correct(self, client):
         """Response values reflect what the mocked services return."""
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+            patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
             patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock) as mock_hc,
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -129,7 +129,7 @@ class TestSubmitThoughtHappyPath:
     def test_similar_thoughts_shape(self, client):
         """Each item in similar_thoughts must have the expected fields."""
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+            patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
             patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock) as mock_hc,
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -164,7 +164,7 @@ class TestSubmitThoughtHappyPath:
     def test_search_after_is_none_when_no_cursor(self, client):
         """search_after should be null in the response when elastic returns None."""
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+            patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
             patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock) as mock_hc,
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -206,7 +206,7 @@ class TestPrivacyInvariants:
             return "humanised text", "work_stress"
 
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", side_effect=spy_anonymize),
+            patch("services.anonymiser.anonymize_text", side_effect=spy_anonymize),
             patch("routers.thoughts.ai.humanize_and_classify", side_effect=spy_humanize_and_classify),
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -241,7 +241,7 @@ class TestPrivacyInvariants:
             return "Someone at work undermines me in meetings.", "work_stress"
 
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", side_effect=mock_anonymize),
+            patch("services.anonymiser.anonymize_text", side_effect=mock_anonymize),
             patch("routers.thoughts.ai.humanize_and_classify", side_effect=mock_humanize_and_classify),
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -265,7 +265,7 @@ class TestPrivacyInvariants:
         raw_text = "My colleague Alice at HSBC bank is stalking me"
 
         with (
-            patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+            patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
             patch("routers.thoughts.ai.humanize_and_classify", new_callable=AsyncMock) as mock_hc,
             patch("routers.thoughts.embeddings.embed", new_callable=AsyncMock, return_value=_SEEDED_VECTOR),
             patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock, return_value=True),
@@ -295,7 +295,7 @@ class TestThoughtPipelineErrors:
     def test_returns_503_on_ollama_connection_error(self, client):
         """OllamaConnectionError during anonymization must yield HTTP 503."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError(
@@ -315,7 +315,7 @@ class TestThoughtPipelineErrors:
     def test_returns_503_on_ollama_timeout_error(self, client):
         """OllamaTimeoutError during anonymization must yield HTTP 503."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaTimeoutError("Ollama request timed out.")
@@ -332,7 +332,7 @@ class TestThoughtPipelineErrors:
         """Any exception in humanize_and_classify must yield HTTP 502."""
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="anonymized text",
             ),
@@ -356,7 +356,7 @@ class TestThoughtPipelineErrors:
         raw_with_pii = "My boss Marcus at Deloitte is ruining my career"
 
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError("Cannot connect")

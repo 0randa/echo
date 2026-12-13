@@ -49,7 +49,7 @@ class TestErrorHandlingWithOllamaUnavailable:
 
         # Mock the anonymiser service to raise OllamaConnectionError
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError(
@@ -74,7 +74,7 @@ class TestErrorHandlingWithOllamaUnavailable:
 
         # Mock the anonymiser service to raise OllamaTimeoutError
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaTimeoutError(
@@ -102,7 +102,7 @@ class TestErrorHandlingWithOllamaUnavailable:
 
         # Mock the anonymiser service to raise an error
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError(
@@ -122,7 +122,7 @@ class TestErrorHandlingWithOllamaUnavailable:
 
         # Mock connection error
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError(
@@ -154,7 +154,7 @@ class TestErrorHandlingWithOllamaUnavailable:
         ]
         # Mock the anonymiser service to always fail
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon:
             mock_anon.side_effect = OllamaConnectionError(
@@ -238,7 +238,7 @@ class TestServiceRecovery:
 
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
             ) as mock_anon,
             patch(

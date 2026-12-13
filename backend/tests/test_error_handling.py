@@ -93,7 +93,7 @@ class TestGlobalExceptionHandler:
         should catch it and return HTTP 500 with a generic error message.
         """
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=RuntimeError("Unexpected internal crash"),
         ):
@@ -124,7 +124,7 @@ class TestGlobalExceptionHandler:
         secret_exception_message = "DatabasePassword=SuperSecret123"
 
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=Exception(secret_exception_message),
         ):
@@ -155,7 +155,7 @@ class TestRequestSizeLimits:
         """
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] feels overwhelmed",
             ),
@@ -243,7 +243,7 @@ class TestOllamaUnavailableHandling:
     def test_ollama_connection_error_returns_503(self, client):
         """OllamaConnectionError must map to HTTP 503."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Could not connect to Ollama"),
         ):
@@ -256,7 +256,7 @@ class TestOllamaUnavailableHandling:
     def test_ollama_timeout_error_returns_503(self, client):
         """OllamaTimeoutError must also map to HTTP 503."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaTimeoutError("Ollama request timed out"),
         ):
@@ -269,7 +269,7 @@ class TestOllamaUnavailableHandling:
     def test_ollama_response_error_returns_502(self, client):
         """OllamaResponseError (bad response) must map to HTTP 502."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaResponseError("Ollama returned an invalid response"),
         ):
@@ -290,7 +290,7 @@ class TestOllamaUnavailableHandling:
         sensitive_tokens = ["Sarah", "FBI", "headquarters", "impossible"]
 
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Anonymizer service unavailable"),
         ):
@@ -309,7 +309,7 @@ class TestOllamaUnavailableHandling:
     def test_ollama_error_detail_is_user_friendly(self, client):
         """Error detail should reference the service being unavailable."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Cannot connect"),
         ):
@@ -340,7 +340,7 @@ class TestClaudeRateLimitHandling:
         """
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] feels overwhelmed",
             ),
@@ -363,7 +363,7 @@ class TestClaudeRateLimitHandling:
         """
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] feels overwhelmed",
             ),
@@ -381,7 +381,7 @@ class TestClaudeRateLimitHandling:
         """Non-rate-limit Claude API errors should return HTTP 502."""
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] feels overwhelmed",
             ),
@@ -404,7 +404,7 @@ class TestClaudeRateLimitHandling:
 
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] betrayed me and I cannot cope",
             ),
@@ -448,7 +448,7 @@ class TestElasticsearchFallback:
         """
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] feels overwhelmed at [company]",
             ),
@@ -490,7 +490,7 @@ class TestElasticsearchFallback:
         """
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] feels overwhelmed",
             ),
@@ -533,7 +533,7 @@ class TestElasticsearchFallback:
 
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] makes me feel awful",
             ),
@@ -595,7 +595,7 @@ class TestPrivacyInvariantErrorResponses:
     def test_503_ollama_does_not_leak_pii(self, client):
         """503 from Ollama failure must not leak PII."""
         with patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             side_effect=OllamaConnectionError("Ollama down"),
         ):
@@ -611,7 +611,7 @@ class TestPrivacyInvariantErrorResponses:
         """429 from Claude rate limit must not leak PII."""
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] is unhappy",
             ),
@@ -633,7 +633,7 @@ class TestPrivacyInvariantErrorResponses:
         """502 from Claude API error must not leak PII."""
         with (
             patch(
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 new_callable=AsyncMock,
                 return_value="[person] at [company] is unhappy",
             ),
@@ -683,17 +683,17 @@ class TestPrivacyInvariantErrorResponses:
         failure_scenarios = [
             # (patch_target, side_effect, expected_status)
             (
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 OllamaConnectionError("down"),
                 503,
             ),
             (
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 OllamaTimeoutError("timeout"),
                 503,
             ),
             (
-                "routers.thoughts.anonymiser_service.anonymize_text",
+                "services.anonymiser.anonymize_text",
                 OllamaResponseError("bad response"),
                 502,
             ),

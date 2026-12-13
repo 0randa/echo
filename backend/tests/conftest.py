@@ -160,12 +160,12 @@ def client(mock_es_client: AsyncMock) -> TestClient:
         patch.object(main_module, "init_elasticsearch", new_callable=AsyncMock),
         patch.object(main_module, "close_elasticsearch", new_callable=AsyncMock),
         patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             return_value=SEEDED_ANONYMISED_RESOLUTION,
         ),
         patch(
-            "routers.resolution.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
             return_value=SEEDED_ANONYMISED_RESOLUTION,
         ),
@@ -290,7 +290,7 @@ def mock_all_services():
     """
     with (
         patch(
-            "routers.thoughts.anonymiser_service.anonymize_text",
+            "services.anonymiser.anonymize_text",
             new_callable=AsyncMock,
         ) as mock_anon,
         patch(

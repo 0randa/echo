@@ -340,7 +340,7 @@ class TestContentValidationLongString:
 
         try:
             with (
-                patch("routers.thoughts.anonymiser_service.anonymize_text", new_callable=AsyncMock) as mock_anon,
+                patch("services.anonymiser.anonymize_text", new_callable=AsyncMock) as mock_anon,
                 patch("routers.thoughts.ai.humanize_thought", new_callable=AsyncMock) as mock_humanize,
                 patch("routers.thoughts.ai.classify_theme", new_callable=AsyncMock) as mock_theme,
                 patch("routers.thoughts.elastic.index_thought", new_callable=AsyncMock),
