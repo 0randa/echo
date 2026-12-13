@@ -3,11 +3,10 @@
 import { useState, useCallback } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, ChevronLeft, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Trash2 } from "lucide-react";
 
-import type { LocalThought, ThoughtResponse } from "@/lib/types";
+import type { LocalThought } from "@/lib/types";
 import { MAX_RESOLUTION_LENGTH, RESOLUTION_PROMPT_WEEKS } from "@/lib/constants";
-import { getSimilarThoughts } from "@/lib/api";
 
 import { FutureLetterInput } from "./FutureLetterInput";
 
@@ -70,14 +69,7 @@ export function HistoryPanel({
 }: HistoryPanelProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [resolveText, setResolveText] = useState("");
-  const [optimisticResolved, setOptimisticResolved] = useState<
-    Record<string, string>
-  >({});
-
-  // Similar thoughts expansion state
-  const [similarExpandedId, setSimilarExpandedId] = useState<string | null>(null);
-  const [similarThoughts, setSimilarThoughts] = useState<Record<string, ThoughtResponse[]>>({});
-  const [similarLoading, setSimilarLoading] = useState<string | null>(null);
+  const [optimisticResolved, setOptimisticResolved] = useState<Record<string, string>>({});
 
   const handleResolve = useCallback(
     (messageId: string) => {
@@ -103,28 +95,6 @@ export function HistoryPanel({
       setResolveText("");
     }
   };
-
-  const handleToggleSimilar = useCallback(async (messageId: string) => {
-    if (similarExpandedId === messageId) {
-      setSimilarExpandedId(null);
-      return;
-    }
-
-    setSimilarExpandedId(messageId);
-
-    // If already loaded, don't re-fetch
-    if (similarThoughts[messageId]) return;
-
-    setSimilarLoading(messageId);
-    try {
-      const result = await getSimilarThoughts(messageId);
-      setSimilarThoughts((prev) => ({ ...prev, [messageId]: result.thoughts }));
-    } catch {
-      setSimilarThoughts((prev) => ({ ...prev, [messageId]: [] }));
-    } finally {
-      setSimilarLoading(null);
-    }
-  }, [similarExpandedId, similarThoughts]);
 
   return (
     <div className="echo-scroll-area flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
@@ -158,21 +128,14 @@ export function HistoryPanel({
         )}
 
         {thoughts.map((item) => {
-          const isOptimisticallyResolved =
-            item.message_id in optimisticResolved;
+          const isOptimisticallyResolved = item.message_id in optimisticResolved;
           const isResolved = item.is_resolved || isOptimisticallyResolved;
-          const resolutionDisplayText =
-            optimisticResolved[item.message_id] ?? item.resolution_text;
+          const resolutionDisplayText = optimisticResolved[item.message_id] ?? item.resolution_text;
           const resolutionGapLabel =
             isResolved && item.resolution_timestamp
               ? formatResolutionGap(item.timestamp, item.resolution_timestamp)
               : null;
-          const shouldPulse =
-            !isResolved && isOlderThanThreshold(item.timestamp);
-          const isSimilarExpanded = similarExpandedId === item.message_id;
-          const loadedSimilar = similarThoughts[item.message_id];
-          const isLoadingSimilar = similarLoading === item.message_id;
-
+          const shouldPulse = !isResolved && isOlderThanThreshold(item.timestamp);
           return (
             <motion.div
               key={item.message_id}
@@ -186,86 +149,17 @@ export function HistoryPanel({
                 {item.raw_text}
               </p>
 
-
-              {/* Match count — clickable to expand similar thoughts */}
-              {(() => {
-                const displayCount = item.match_count;
-                return displayCount != null && displayCount > 0 ? (
-                <button
-                  onClick={() => handleToggleSimilar(item.message_id)}
-                  className="mb-2.5 flex items-center gap-1 text-[11.5px] font-light text-echo-text-muted transition-colors hover:text-echo-text"
-                >
-                  <span>
-                    {displayCount} {displayCount === 1 ? "person has" : "people have"} felt something like this
-                  </span>
-                  {isSimilarExpanded ? (
-                    <ChevronUp size={12} className="shrink-0" />
-                  ) : (
-                    <ChevronDown size={12} className="shrink-0" />
-                  )}
-                </button>
-              ) : null;
-              })()}
-
-              {/* Expanded similar thoughts */}
-              <AnimatePresence>
-                {isSimilarExpanded && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                    className="mb-3 overflow-hidden"
-                  >
-                    {isLoadingSimilar && (
-                      <div className="flex items-center justify-center py-4">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-echo-accent border-t-transparent" />
-                        <span className="ml-2 text-[11px] text-echo-text-muted">Finding others...</span>
-                      </div>
-                    )}
-
-                    {!isLoadingSimilar && loadedSimilar && loadedSimilar.length === 0 && (
-                      <p className="py-3 text-center text-[11px] text-echo-text-muted">
-                        No similar thoughts found right now.
-                      </p>
-                    )}
-
-                    {!isLoadingSimilar && loadedSimilar && loadedSimilar.length > 0 && (
-                      <div className="space-y-1.5">
-                        <p className="text-[10.5px] font-medium uppercase tracking-wider text-echo-text-muted">
-                          Others who felt this way
-                        </p>
-                        <div className="max-h-[280px] space-y-1.5 overflow-y-auto rounded-xl bg-echo-bg/50 p-2">
-                          {loadedSimilar.map((thought) => (
-                            <div
-                              key={thought.message_id}
-                              className={`rounded-lg px-3 py-2.5 text-[12px] font-light leading-relaxed text-echo-text ${
-                                thought.has_resolution
-                                  ? "border border-echo-green-soft/60 bg-echo-card"
-                                  : "bg-echo-card"
-                              }`}
-                            >
-                              <p>&quot;{thought.humanised_text}&quot;</p>
-                              {thought.has_resolution && thought.resolution_text && (
-                                <p className="mt-1.5 text-[11px] italic text-echo-text-muted">
-                                  What helped: &quot;{thought.resolution_text}&quot;
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               {/* Meta row */}
               <div className="flex items-center justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-echo-text-muted">
                     {formatRelativeDate(item.timestamp)}
                   </span>
+                  {!!item.match_count && (
+                    <span className="text-xs text-echo-text-muted">
+                      {item.match_count} matches at the time
+                    </span>
+                  )}
                   {resolutionGapLabel && (
                     <span className="rounded-full bg-echo-highlight px-2.5 py-1 text-[10.5px] font-medium text-echo-accent">
                       {resolutionGapLabel}
@@ -314,9 +208,7 @@ export function HistoryPanel({
                 {isResolved && resolutionDisplayText && (
                   <motion.div
                     initial={
-                      isOptimisticallyResolved
-                        ? { opacity: 0, height: 0, marginTop: 0 }
-                        : false
+                      isOptimisticallyResolved ? { opacity: 0, height: 0, marginTop: 0 } : false
                     }
                     animate={{ opacity: 1, height: "auto", marginTop: 10 }}
                     exit={{ opacity: 0, height: 0, marginTop: 0 }}
@@ -350,9 +242,7 @@ export function HistoryPanel({
                     <textarea
                       value={resolveText}
                       onChange={(e) =>
-                        setResolveText(
-                          e.target.value.slice(0, MAX_RESOLUTION_LENGTH)
-                        )
+                        setResolveText(e.target.value.slice(0, MAX_RESOLUTION_LENGTH))
                       }
                       placeholder="What helped you with this?"
                       className="w-full min-h-[72px] rounded-xl border border-echo-highlight-border bg-echo-highlight p-3 font-sans text-[13.5px] font-light leading-relaxed text-echo-text outline-none resize-none focus:border-echo-accent"
