@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, Target } from "lucide-react";
+import { Target } from "lucide-react";
 
 import type { ThemeCountSummary } from "@/lib/api";
 import type {
@@ -90,7 +90,6 @@ import { RecurrencePatternBanner } from "@/components/echo/RecurrencePatternBann
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { ThemeResolutionAggregateBanner } from "@/components/echo/ThemeResolutionAggregateBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
-import { SurroundingTopics } from "@/components/echo/SurroundingTopics";
 import { getSafePersona } from "@/lib/persona";
 
 /* ── Screen ↔ URL path mapping ── */
@@ -856,7 +855,7 @@ export default function EchoApp() {
       savedAnchors.length > 0 ||
       futureLetterMatch != null);
 
-  const isMainScreen = screen === "home" || screen === "results" || screen === "topic";
+  const isMainScreen = screen === "home" || screen === "results";
   const PANEL_SCREENS: AppScreen[] = ["thoughts", "account", "about", "privacy"];
   const isPanel = PANEL_SCREENS.includes(screen);
   const showTopBar = isMainScreen;
@@ -888,60 +887,6 @@ export default function EchoApp() {
       )}
 
       {screen === "processing" && <ProcessingScreen />}
-
-      {screen === "topic" && topicTheme && (
-        <div className="echo-scroll-area flex-1 flex min-h-0 flex-col overflow-y-auto overflow-x-hidden">
-          <div
-            className="mx-auto w-full max-w-xl flex-1 px-4 min-h-0"
-            style={{ paddingBottom: "max(2rem, calc(env(safe-area-inset-bottom) + 1.5rem))" }}
-          >
-            <div
-              className="flex items-center gap-3 pt-2 pb-4"
-              style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
-            >
-              <button
-                onClick={handleBackToHome}
-                className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-echo-text-soft transition-colors hover:bg-black/5 active:bg-black/10 touch-manipulation -ml-1"
-                aria-label="Back to home"
-              >
-                <ChevronLeft size={22} />
-              </button>
-              <h1 className="text-base font-light tracking-wide text-echo-text sm:text-lg">
-                Others on {topicTheme.label}
-              </h1>
-            </div>
-
-
-            {topicTotal > 0 && (
-              <p className="mb-4 text-[13px] font-light text-echo-text-muted">
-                {topicTotal} {topicTotal === 1 ? "thought" : "thoughts"} in this space
-              </p>
-            )}
-            {!topicLoading && topicThoughts.length === 0 && (
-              <div className="py-12 text-center">
-                <p className="text-[14px] font-light text-echo-text-soft">
-                  No thoughts in this space yet.
-                </p>
-              </div>
-            )}
-            <ThoughtCardList
-              thoughts={topicThoughts}
-              visibleCount={topicCardsVisible}
-              onCardTap={handleCardTap}
-              onLoadMore={() =>
-                topicTheme &&
-                loadTopicThoughts(
-                  topicTheme.themeKey,
-                  topicSeedMessageId,
-                  topicSearchAfter
-                )
-              }
-              hasMore={topicHasMore}
-              isLoadingMore={topicLoading}
-            />
-          </div>
-        </div>
-      )}
 
       {screen === "results" && (
         <div className="echo-scroll-area flex-1 overflow-y-auto overflow-x-hidden">
@@ -1090,7 +1035,6 @@ export default function EchoApp() {
           animate={{ scale: isPanel ? 0.97 : 1, opacity: isPanel ? 0.65 : 1 }}
           transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
         >
-          {!inputOpen && <SurroundingTopics animate onTopicClick={handleTopicOpen} />}
           <EchoLogo
             size={isDesktop ? 200 : 150}
             animate
