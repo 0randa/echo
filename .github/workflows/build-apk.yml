@@ -7,7 +7,7 @@ on:
       api_url:
         description: 'Backend API URL baked into the APK (e.g. https://your-backend.fly.dev/api/v1). Falls back to the NEXT_PUBLIC_API_URL repository secret if empty.'
         required: false
-        default: 'http://192.9.165.173:8000/api/v1'
+        default: ''
 
   # Also build automatically when frontend code changes on main
   push:
@@ -44,30 +44,17 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      # Resolve the backend URL with this priority:
-      #   1. workflow_dispatch input (manual override)
-      #   2. NEXT_PUBLIC_API_URL repository secret (set once, always used)
-      #   3. Empty string (app will use demo/fallback mode)
-      - name: Resolve backend API URL
-        id: api-url
-        run: |
-          URL="${{ inputs.api_url }}"
-          if [ -z "$URL" ]; then
-            URL="${{ secrets.NEXT_PUBLIC_API_URL }}"
-          fi
-          echo "resolved=$URL" >> "$GITHUB_OUTPUT"
-          if [ -z "$URL" ]; then
-            echo "::warning::NEXT_PUBLIC_API_URL is not set. APK will run in demo/fallback mode (no live backend)."
-          else
-            echo "::notice::Building APK with API URL: $URL"
-          fi
-
       - name: Build static export (Next.js → out/)
         working-directory: frontend
         env:
           NEXT_OUTPUT: export
-          NEXT_PUBLIC_API_URL: ${{ steps.api-url.outputs.resolved }}
-        run: npm run build:mobile
+          NEXT_PUBLIC_API_URL: ${{ inputs.api_url || secrets.NEXT_PUBLIC_API_URL }}
+        run: |
+          if [[ "$NEXT_PUBLIC_API_URL" != https://*/api/v1 ]]; then
+            echo "::error::Configure an HTTPS backend URL ending in /api/v1."
+            exit 1
+          fi
+          npm run build:mobile
 
       # The android/ directory is gitignored (it's generated, ~50 MB).
       # Re-scaffold it fresh on every CI run, then run our setup script which
@@ -118,7 +105,6 @@ jobs:
           echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
           echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
           echo "| Commit | \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| API URL baked in | \`${{ steps.api-url.outputs.resolved || '(none — demo mode)' }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Artifact | echo-debug-${{ github.sha }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Download the APK from the **Artifacts** section above and install with:" >> "$GITHUB_STEP_SUMMARY"
