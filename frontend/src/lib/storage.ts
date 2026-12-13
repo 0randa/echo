@@ -7,14 +7,17 @@
  *
  * Raw thoughts and future letters are stored encrypted (AES-GCM via crypto.ts).
  * Encrypted blobs are tagged with { v: 1, d: "<iv>:<ciphertext>" }.
- * If the encryption key is not yet initialised (e.g. SSR or demo mode),
- * reads return [] and writes fall back to plaintext so the app stays functional.
  * On first authenticated read of legacy plaintext data, we re-encrypt in place.
  */
 
 import type { LocalThought, FutureLetter, PresenceLevel, SavedAnchor } from "./types";
-import { JWT_KEY, RESOLUTION_PROMPT_WEEKS, PRESENCE_THRESHOLDS, PROMPT_COOLDOWN_DAYS } from "./constants";
-import { getKey, encrypt, decrypt } from "./crypto";
+import {
+  JWT_KEY,
+  RESOLUTION_PROMPT_WEEKS,
+  PRESENCE_THRESHOLDS,
+  PROMPT_COOLDOWN_DAYS,
+} from "./constants";
+import { encrypt, decrypt } from "./crypto";
 
 const THOUGHTS_KEY = "echo_thoughts";
 const ONBOARDING_KEY = "echo_onboarding_done";
@@ -42,54 +45,32 @@ function isEncryptedBlob(value: unknown): value is EncryptedBlob {
 
 /* ── Thoughts ── */
 
-async function readThoughts(): Promise<LocalThought[]> {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(THOUGHTS_KEY);
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-
-    if (isEncryptedBlob(parsed)) {
-      // Encrypted path — key must be available
-      const key = getKey();
-      if (!key) return []; // logged-out or pre-auth — cannot decrypt
-      const plaintext = await decrypt(parsed.d);
-      return JSON.parse(plaintext) as LocalThought[];
-    }
-
-    // Legacy plaintext path — migrate to encrypted storage if key is ready
-    const thoughts = parsed as LocalThought[];
-    if (getKey()) {
-      // Re-encrypt silently — best-effort, don't block the read
-      writeThoughts(thoughts).catch(() => {
-        /* migration failure is non-fatal */
-      });
-    }
-    return thoughts;
-  } catch {
-    return [];
-  }
+async function writeList<T>(key: string, values: T[]): Promise<void> {
+  const blob: EncryptedBlob = { v: 1, d: await encrypt(JSON.stringify(values)) };
+  localStorage.setItem(key, JSON.stringify(blob));
 }
 
-async function writeThoughts(thoughts: LocalThought[]): Promise<void> {
-  if (typeof window === "undefined") return;
-  const json = JSON.stringify(thoughts);
-  if (getKey()) {
-    const blob: EncryptedBlob = { v: 1, d: await encrypt(json) };
-    localStorage.setItem(THOUGHTS_KEY, JSON.stringify(blob));
-  } else {
-    // Key not ready (demo/SSR) — store plaintext so app stays functional
-    localStorage.setItem(THOUGHTS_KEY, json);
-  }
+async function readList<T>(key: string): Promise<T[]> {
+  const raw = localStorage.getItem(key);
+  if (!raw) return [];
+  const stored: unknown = JSON.parse(raw);
+  // Never replace unreadable data with an empty history.
+  const values = isEncryptedBlob(stored) ? JSON.parse(await decrypt(stored.d)) : stored;
+  if (!Array.isArray(values)) throw new Error("Invalid local history");
+  if (!isEncryptedBlob(stored)) await writeList(key, values);
+  return values;
 }
+
+const readThoughts = () => readList<LocalThought>(THOUGHTS_KEY);
+const readFutureLetters = () => readList<FutureLetter>(FUTURE_LETTERS_KEY);
+const readSavedAnchors = () => readList<SavedAnchor>(SAVED_ANCHORS_KEY);
 
 export async function saveThought(
   messageId: string,
   rawText: string,
   themeCategory: string,
   matchCount?: number,
-  anonymisedText?: string,
+  anonymisedText?: string
 ): Promise<void> {
   const thoughts = await readThoughts();
   thoughts.unshift({
@@ -101,41 +82,31 @@ export async function saveThought(
     is_resolved: false,
     match_count: matchCount,
   });
-  await writeThoughts(thoughts);
+  await writeList(THOUGHTS_KEY, thoughts);
 }
 
 export async function getThoughtHistory(): Promise<LocalThought[]> {
   return readThoughts();
 }
 
-export async function resolveThought(
-  messageId: string,
-  resolutionText: string
-): Promise<void> {
+export async function resolveThought(messageId: string, resolutionText: string): Promise<void> {
   const thoughts = await readThoughts();
   const index = thoughts.findIndex((t) => t.message_id === messageId);
   if (index === -1) return;
   thoughts[index].is_resolved = true;
-  thoughts[index].resolution_timestamp =
-    thoughts[index].resolution_timestamp ?? Date.now();
+  thoughts[index].resolution_timestamp = thoughts[index].resolution_timestamp ?? Date.now();
   thoughts[index].resolution_text = resolutionText;
-  await writeThoughts(thoughts);
+  await writeList(THOUGHTS_KEY, thoughts);
 }
 
 export async function deleteThought(messageId: string): Promise<void> {
-  const thoughts = (await readThoughts()).filter(
-    (t) => t.message_id !== messageId
-  );
-  await writeThoughts(thoughts);
+  const thoughts = (await readThoughts()).filter((t) => t.message_id !== messageId);
+  await writeList(THOUGHTS_KEY, thoughts);
 }
 
-export async function getUnresolvedOlderThan(
-  weeks: number
-): Promise<LocalThought[]> {
+export async function getUnresolvedOlderThan(weeks: number): Promise<LocalThought[]> {
   const cutoff = Date.now() - weeks * 7 * 24 * 60 * 60 * 1000;
-  return (await readThoughts()).filter(
-    (t) => !t.is_resolved && t.timestamp < cutoff
-  );
+  return (await readThoughts()).filter((t) => !t.is_resolved && t.timestamp < cutoff);
 }
 
 export async function getPromptCandidates(): Promise<LocalThought[]> {
@@ -225,45 +196,6 @@ export function markOnboardingComplete(): void {
 
 /* ── Future You letters ── */
 
-async function readFutureLetters(): Promise<FutureLetter[]> {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(FUTURE_LETTERS_KEY);
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-
-    if (isEncryptedBlob(parsed)) {
-      const key = getKey();
-      if (!key) return [];
-      const plaintext = await decrypt(parsed.d);
-      return JSON.parse(plaintext) as FutureLetter[];
-    }
-
-    // Legacy plaintext path — migrate if key is ready
-    const letters = parsed as FutureLetter[];
-    if (getKey()) {
-      writeFutureLetters(letters).catch(() => {
-        /* migration failure is non-fatal */
-      });
-    }
-    return letters;
-  } catch {
-    return [];
-  }
-}
-
-async function writeFutureLetters(letters: FutureLetter[]): Promise<void> {
-  if (typeof window === "undefined") return;
-  const json = JSON.stringify(letters);
-  if (getKey()) {
-    const blob: EncryptedBlob = { v: 1, d: await encrypt(json) };
-    localStorage.setItem(FUTURE_LETTERS_KEY, JSON.stringify(blob));
-  } else {
-    localStorage.setItem(FUTURE_LETTERS_KEY, json);
-  }
-}
-
 export async function saveFutureLetter(
   messageId: string,
   themeCategory: string,
@@ -276,54 +208,27 @@ export async function saveFutureLetter(
     letter_text: letterText,
     timestamp: Date.now(),
   });
-  await writeFutureLetters(letters);
+  await writeList(FUTURE_LETTERS_KEY, letters);
 }
 
-export async function getFutureLettersForTheme(
-  themeCategory: string
-): Promise<FutureLetter[]> {
-  return (await readFutureLetters()).filter(
-    (letter) => letter.theme_category === themeCategory
-  );
+export async function getFutureLettersForTheme(themeCategory: string): Promise<FutureLetter[]> {
+  return (await readFutureLetters()).filter((letter) => letter.theme_category === themeCategory);
 }
 
 /* ── Saved anchors ── */
 
-async function readSavedAnchors(): Promise<SavedAnchor[]> {
-  const raw = localStorage.getItem(SAVED_ANCHORS_KEY);
-  if (!raw) return [];
-  const parsed: unknown = JSON.parse(raw);
-  if (isEncryptedBlob(parsed)) return JSON.parse(await decrypt(parsed.d));
-  if (!Array.isArray(parsed)) throw new Error("Invalid local history");
-  await writeSavedAnchors(parsed);
-  return parsed;
-}
-
-async function writeSavedAnchors(anchors: SavedAnchor[]): Promise<void> {
-  const blob: EncryptedBlob = { v: 1, d: await encrypt(JSON.stringify(anchors)) };
-  localStorage.setItem(SAVED_ANCHORS_KEY, JSON.stringify(blob));
-}
-
-export async function saveAnchor(
-  anchor: Omit<SavedAnchor, "saved_at">
-): Promise<void> {
+export async function saveAnchor(anchor: Omit<SavedAnchor, "saved_at">): Promise<void> {
   const anchors = await readSavedAnchors();
-  const deduped = anchors.filter(
-    (saved) => saved.message_id !== anchor.message_id
-  );
+  const deduped = anchors.filter((saved) => saved.message_id !== anchor.message_id);
   deduped.unshift({
     ...anchor,
     saved_at: Date.now(),
   });
-  await writeSavedAnchors(deduped);
+  await writeList(SAVED_ANCHORS_KEY, deduped);
 }
 
-export async function getSavedAnchorsForTheme(
-  themeCategory: string
-): Promise<SavedAnchor[]> {
-  return (await readSavedAnchors()).filter(
-    (anchor) => anchor.theme_category === themeCategory
-  );
+export async function getSavedAnchorsForTheme(themeCategory: string): Promise<SavedAnchor[]> {
+  return (await readSavedAnchors()).filter((anchor) => anchor.theme_category === themeCategory);
 }
 
 /* ── Presence level (pure computation — remains sync) ── */
