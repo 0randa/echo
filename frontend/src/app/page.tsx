@@ -61,7 +61,6 @@ import {
 } from "@/lib/api";
 import { THEME_DISPLAY_LABELS, RISK_THEMES } from "@/lib/constants";
 import { useDeviceType } from "@/lib/hooks";
-import { findQuietWin, type QuietWin } from "@/lib/quietWins";
 import {
   findRecurrencePattern,
   type RecurrencePattern,
@@ -83,7 +82,6 @@ import { OnboardingScreen } from "@/components/echo/OnboardingScreen";
 import { AuthScreen } from "@/components/echo/AuthScreen";
 import { SafetyBanner } from "@/components/echo/SafetyBanner";
 import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
-import { QuietWinBanner } from "@/components/echo/QuietWinBanner";
 import { RecurrencePatternBanner } from "@/components/echo/RecurrencePatternBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { ThemeResolutionAggregateBanner } from "@/components/echo/ThemeResolutionAggregateBanner";
@@ -235,7 +233,6 @@ export default function EchoApp() {
   const [, setPresenceDataMode] = useState<"live" | "demo">("live");
   const [currentThemeCategory, setCurrentThemeCategory] = useState<string | null>(null);
   const [futureLetterMatch, setFutureLetterMatch] = useState<FutureLetter | null>(null);
-  const [quietWin, setQuietWin] = useState<QuietWin | null>(null);
   const [recurrencePattern, setRecurrencePattern] =
     useState<RecurrencePattern | null>(null);
   const [themeResolutionStats, setThemeResolutionStats] =
@@ -448,7 +445,6 @@ export default function EchoApp() {
       initialMode: "live" | "demo"
     ) => {
       setCurrentThemeCategory(themeCategory);
-      setQuietWin(findQuietWin(priorThoughts, themeCategory));
       setRecurrencePattern(findRecurrencePattern(priorThoughts, themeCategory));
       setResultsDataMode(initialMode);
       const deduped = Array.from(
@@ -698,7 +694,6 @@ export default function EchoApp() {
     countAnimDone &&
     ((currentThemeCategory != null && RISK_THEMES.has(currentThemeCategory)) ||
       (themeResolutionStats?.resolution_count ?? 0) > 0 ||
-      quietWin != null ||
       recurrencePattern != null ||
       savedAnchors.length > 0 ||
       futureLetterMatch != null);
@@ -771,11 +766,6 @@ export default function EchoApp() {
                   }
                 />
               )}
-
-            {/* Quiet wins — local reflection when a recurring theme stayed quiet for a while */}
-            {countAnimDone && quietWin && (
-              <QuietWinBanner quietWin={quietWin} />
-            )}
 
             {/* Recurrence pattern — local signal when the same theme keeps returning recently */}
             {countAnimDone && recurrencePattern && (
