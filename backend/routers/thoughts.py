@@ -8,7 +8,6 @@ PRIVACY CRITICAL:
 """
 
 import asyncio
-import hashlib
 import json
 import logging
 import uuid
@@ -20,13 +19,12 @@ from fastapi import (
     Query,
     Request,
     Response,
-    status,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import config
 from database import MessageTheme, get_async_db
-from middleware.rate_limit import _rate_limiter, get_client_identifier
+from middleware.rate_limit import make_rate_limit_dependency
 from models.thought import (
     PaginatedThoughts,
     ThemeAggregateResponse,
@@ -43,50 +41,9 @@ logger = logging.getLogger("echo")
 router = APIRouter(prefix="/thoughts", tags=["thoughts"])
 
 
-_THOUGHTS_RATE_LIMIT_MAX = config.RATE_LIMIT_THOUGHTS_PER_HOUR
-_THOUGHTS_RATE_LIMIT_WINDOW = 3600  # seconds
-
-
-async def thoughts_rate_limit(request: Request) -> None:
-    """
-    Account-based rate limit dependency for POST /thoughts.
-
-    Identifies the client using their account_id (extracted from the JWT
-    Bearer token without requiring authentication) when present, falling
-    back to a SHA256-hashed IP address for unauthenticated requests.
-
-    Limit: 10 requests per 3600 seconds.
-
-    Raises:
-        HTTPException 429: When the client exceeds the rate limit.
-    """
-    client_key: str
-
-    authorization = request.headers.get("Authorization", "")
-    if authorization.startswith("Bearer "):
-        token = authorization[len("Bearer "):]
-        account_id = auth_service.decode_access_token(token)
-        if account_id:
-            # Hash the account_id for consistency with the privacy model
-            account_hash = hashlib.sha256(account_id.encode()).hexdigest()
-            client_key = f"thoughts:account:{account_hash}"
-        else:
-            # Token present but invalid/expired — fall back to hashed IP
-            client_key = get_client_identifier(request, "thoughts")
-    else:
-        client_key = get_client_identifier(request, "thoughts")
-
-    allowed, retry_after = _rate_limiter.is_allowed(
-        client_key=client_key,
-        max_requests=_THOUGHTS_RATE_LIMIT_MAX,
-        window_seconds=_THOUGHTS_RATE_LIMIT_WINDOW,
-    )
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded. Please slow down.",
-            headers={"Retry-After": str(retry_after)},
-        )
+thoughts_rate_limit = make_rate_limit_dependency(
+    config.RATE_LIMIT_THOUGHTS_PER_HOUR, 3600, "thoughts", by_account=True
+)
 
 
 @router.post("", response_model=ThoughtSubmitResult)

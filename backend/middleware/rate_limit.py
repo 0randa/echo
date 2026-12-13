@@ -31,6 +31,8 @@ from collections.abc import Callable
 
 from fastapi import HTTPException, Request, status
 
+from services.auth import decode_access_token
+
 
 class RateLimiter:
     """
@@ -127,6 +129,8 @@ def make_rate_limit_dependency(
     max_requests: int,
     window_seconds: int,
     key_prefix: str,
+    *,
+    by_account: bool = False,
 ) -> Callable:
     """
     Factory that returns a FastAPI Depends()-compatible async dependency
@@ -156,7 +160,12 @@ def make_rate_limit_dependency(
     """
 
     async def _rate_limit_dependency(request: Request) -> None:
-        client_key = get_client_identifier(request, key_prefix)
+        authorization = request.headers.get("Authorization", "")
+        account_id = decode_access_token(authorization[7:]) if by_account and authorization.startswith("Bearer ") else None
+        if account_id:
+            client_key = f"{key_prefix}:account:{hashlib.sha256(account_id.encode()).hexdigest()}"
+        else:
+            client_key = get_client_identifier(request, key_prefix)
         allowed, retry_after = _rate_limiter.is_allowed(
             client_key=client_key,
             max_requests=max_requests,

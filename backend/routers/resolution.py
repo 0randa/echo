@@ -9,61 +9,20 @@ PRIVACY CRITICAL:
 - Misconstrued mental health advice is a real harm — we show verbatim only
 """
 
-import hashlib
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from config import config
-from middleware.rate_limit import _rate_limiter, get_client_identifier
+from middleware.rate_limit import make_rate_limit_dependency
 from models.resolution import ResolutionResponse, ResolutionSubmit, ResolutionSubmitResponse
 from services import anonymiser as anonymiser_service
-from services import auth as auth_service
 from services import elastic
 
 router = APIRouter(prefix="/resolution", tags=["resolution"])
 
-_RESOLUTION_RATE_LIMIT_MAX = config.RATE_LIMIT_RESOLUTION_PER_HOUR
-_RESOLUTION_RATE_LIMIT_WINDOW = 3600  # seconds
-
-
-async def resolution_rate_limit(request: Request) -> None:
-    """
-    Account-based rate limit dependency for POST /resolution.
-
-    Identifies the client using their account_id (extracted from the JWT
-    Bearer token without requiring authentication) when present, falling
-    back to a SHA256-hashed IP address for unauthenticated requests.
-
-    Limit: 5 requests per 3600 seconds.
-
-    Raises:
-        HTTPException 429: When the client exceeds the rate limit.
-    """
-    authorization = request.headers.get("Authorization", "")
-    if authorization.startswith("Bearer "):
-        token = authorization[len("Bearer "):]
-        account_id = auth_service.decode_access_token(token)
-        if account_id:
-            # Hash the account_id for consistency with the privacy model
-            account_hash = hashlib.sha256(account_id.encode()).hexdigest()
-            client_key = f"resolution:account:{account_hash}"
-        else:
-            # Token present but invalid/expired — fall back to hashed IP
-            client_key = get_client_identifier(request, "resolution")
-    else:
-        client_key = get_client_identifier(request, "resolution")
-
-    allowed, retry_after = _rate_limiter.is_allowed(
-        client_key=client_key,
-        max_requests=_RESOLUTION_RATE_LIMIT_MAX,
-        window_seconds=_RESOLUTION_RATE_LIMIT_WINDOW,
-    )
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded. Please slow down.",
-            headers={"Retry-After": str(retry_after)},
-        )
+resolution_rate_limit = make_rate_limit_dependency(
+    config.RATE_LIMIT_RESOLUTION_PER_HOUR, 3600, "resolution", by_account=True
+)
 
 
 @router.post("", response_model=ResolutionSubmitResponse)
