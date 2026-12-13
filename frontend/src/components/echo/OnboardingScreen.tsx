@@ -20,7 +20,7 @@ const STEPS: OnboardingStep[] = [
   {
     title: "Your words\nstay yours",
     description:
-      "Your thoughts are never stored. We anonymise them in real time and only ever keep the emotion, never the details.",
+      "Your original thoughts stay encrypted on this device. Echo removes identifying details before matching. Please leave out names and addresses.",
   },
   {
     title: "Sometimes it\nhelps to know",

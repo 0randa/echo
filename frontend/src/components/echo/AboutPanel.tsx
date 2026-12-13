@@ -54,9 +54,9 @@ export function AboutPanel({ onBack, onNavigate }: AboutPanelProps) {
             Privacy by design
           </h3>
           <p className="text-[13.5px] font-light leading-relaxed text-echo-text-soft">
-            Your raw words are never stored. They are anonymised in real time
-            and immediately discarded — the server only keeps anonymised
-            emotions, with no names, no details, and no trace back to you.
+            Your original words are encrypted on this device. Echo processes
+            each submission on its server before sharing the anonymised version.
+            The count reflects matching entries, which can include several from one person.
           </p>
           {onNavigate && (
             <button
