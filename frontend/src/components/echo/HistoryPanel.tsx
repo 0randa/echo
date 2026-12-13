@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronLeft, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 
 import type { LocalThought, ThoughtResponse } from "@/lib/types";
 import { MAX_RESOLUTION_LENGTH, RESOLUTION_PROMPT_WEEKS } from "@/lib/constants";
-import { getSimilarThoughts, getThemeCount } from "@/lib/api";
+import { getSimilarThoughts } from "@/lib/api";
 
 import { FutureLetterInput } from "./FutureLetterInput";
 
@@ -37,14 +37,8 @@ function formatRelativeDate(timestamp: number): string {
   return `${Math.floor(diffDays / 30)} months ago`;
 }
 
-function formatResolutionGap(
-  submittedAt: number,
-  resolvedAt: number
-): string {
-  const diffDays = Math.max(
-    0,
-    Math.round((resolvedAt - submittedAt) / (1000 * 60 * 60 * 24))
-  );
+function formatResolutionGap(submittedAt: number, resolvedAt: number): string {
+  const diffDays = Math.max(0, Math.round((resolvedAt - submittedAt) / (1000 * 60 * 60 * 24)));
 
   if (diffDays === 0) {
     return "resolved the same day";
@@ -79,33 +73,6 @@ export function HistoryPanel({
   const [optimisticResolved, setOptimisticResolved] = useState<
     Record<string, string>
   >({});
-
-  // Live match counts — refresh from backend on mount
-  const [liveCounts, setLiveCounts] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    // Collect unique themes to fetch counts for
-    const themes = [...new Set(thoughts.map((t) => t.theme_category))];
-    let cancelled = false;
-    Promise.all(
-      themes.map(async (theme) => {
-        try {
-          const result = await getThemeCount(theme);
-          return { theme, count: result.count };
-        } catch {
-          return null;
-        }
-      })
-    ).then((results) => {
-      if (cancelled) return;
-      const counts: Record<string, number> = {};
-      for (const r of results) {
-        if (r) counts[r.theme] = r.count;
-      }
-      setLiveCounts(counts);
-    });
-    return () => { cancelled = true; };
-  }, [thoughts]);
 
   // Similar thoughts expansion state
   const [similarExpandedId, setSimilarExpandedId] = useState<string | null>(null);
@@ -179,7 +146,10 @@ export function HistoryPanel({
       </div>
 
       <div className="mx-auto w-full max-w-xl px-4 pb-12">
-{thoughts.length === 0 && (
+        <p className="mb-4 text-xs text-echo-text-muted">
+          This data lives only on your device. Shared advice is anonymised and visible to others.
+        </p>
+        {thoughts.length === 0 && (
           <div className="mt-16 text-center">
             <p className="text-sm font-light text-echo-text-muted">
               No thoughts yet. Tap the logo to share one.
@@ -219,7 +189,7 @@ export function HistoryPanel({
 
               {/* Match count — clickable to expand similar thoughts */}
               {(() => {
-                const displayCount = liveCounts[item.theme_category] ?? item.match_count;
+                const displayCount = item.match_count;
                 return displayCount != null && displayCount > 0 ? (
                 <button
                   onClick={() => handleToggleSimilar(item.message_id)}
@@ -313,40 +283,29 @@ export function HistoryPanel({
                       <Trash2 size={14} />
                     </button>
                   )}
-                <motion.button
-                  onClick={() =>
-                    !isResolved && handleToggleExpand(item.message_id)
-                  }
-                  className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px]"
-                  animate={{
-                    borderColor: isResolved
-                      ? "#7BAE7F"
-                      : shouldPulse
-                        ? "#C8856C"
-                        : "#B5ADA6",
-                    backgroundColor: isResolved ? "#7BAE7F" : "transparent",
-                    color: isResolved
-                      ? "#FFFFFF"
-                      : shouldPulse
-                        ? "#C8856C"
-                        : "#B5ADA6",
-                    scale: isOptimisticallyResolved ? [1, 1.2, 1] : 1,
-                  }}
-                  transition={{ duration: 0.4, ease: "easeOut" }}
-                  style={
-                    shouldPulse
-                      ? {
-                          animation:
-                            "echo-pulse-resolve 2s ease-in-out infinite",
-                        }
-                      : undefined
-                  }
-                  aria-label={isResolved ? "Resolved" : "Mark as resolved"}
-                  disabled={isResolved}
-                  whileTap={!isResolved ? { scale: 0.9 } : undefined}
-                >
-                  <Check size={16} />
-                </motion.button>
+                  <motion.button
+                    onClick={() => !isResolved && handleToggleExpand(item.message_id)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px]"
+                    animate={{
+                      borderColor: isResolved ? "#7BAE7F" : shouldPulse ? "#C8856C" : "#B5ADA6",
+                      backgroundColor: isResolved ? "#7BAE7F" : "transparent",
+                      color: isResolved ? "#FFFFFF" : shouldPulse ? "#C8856C" : "#B5ADA6",
+                      scale: isOptimisticallyResolved ? [1, 1.2, 1] : 1,
+                    }}
+                    transition={{ duration: 0.4, ease: "easeOut" }}
+                    style={
+                      shouldPulse
+                        ? {
+                            animation: "echo-pulse-resolve 2s ease-in-out infinite",
+                          }
+                        : undefined
+                    }
+                    aria-label={isResolved ? "Resolved" : "Mark as resolved"}
+                    disabled={isResolved}
+                    whileTap={!isResolved ? { scale: 0.9 } : undefined}
+                  >
+                    <Check size={16} />
+                  </motion.button>
                 </div>
               </div>
 

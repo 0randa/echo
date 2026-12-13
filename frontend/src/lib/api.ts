@@ -168,27 +168,4 @@ export async function getThemeAggregates(): Promise<ThemeAggregatesResult> {
   return { items, isDemo };
 }
 
-export interface ThemeCountSummary {
-  theme: string;
-  count: number;
-  resolution_count: number;
-  resolution_rate: number;
-}
-
-export interface ThemeCountResult extends ThemeCountSummary {
-  isDemo: boolean;
-}
-
-export async function getThemeCount(
-  theme: string
-): Promise<ThemeCountResult> {
-  const response = await fetch(
-    `${API_BASE_URL}/thoughts/count?theme=${encodeURIComponent(theme)}`,
-    { headers: authHeaders() }
-  );
-  const isDemo = response.headers.get("x-echo-demo") === "true";
-  const summary = await handleResponse<ThemeCountSummary>(response);
-  return { ...summary, isDemo };
-}
-
 export { ApiError };

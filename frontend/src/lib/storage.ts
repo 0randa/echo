@@ -146,30 +146,6 @@ export async function getPromptCandidates(): Promise<LocalThought[]> {
   return getUnresolvedOlderThan(RESOLUTION_PROMPT_WEEKS);
 }
 
-export async function getThemeCounts(): Promise<Record<string, number>> {
-  const thoughts = await readThoughts();
-  const counts: Record<string, number> = {};
-  for (const t of thoughts) {
-    counts[t.theme_category] = (counts[t.theme_category] ?? 0) + 1;
-  }
-  return counts;
-}
-
-export async function getResolutionRate(): Promise<number> {
-  const thoughts = await readThoughts();
-  if (thoughts.length === 0) return 0;
-  const resolved = thoughts.filter((t) => t.is_resolved).length;
-  return resolved / thoughts.length;
-}
-
-export async function getTotalThoughts(): Promise<number> {
-  return (await readThoughts()).length;
-}
-
-export async function getResolvedCount(): Promise<number> {
-  return (await readThoughts()).filter((t) => t.is_resolved).length;
-}
-
 export async function getMostRecentTheme(): Promise<string | null> {
   const thoughts = await readThoughts();
   return thoughts.length > 0 ? thoughts[0].theme_category : null;
