@@ -314,19 +314,11 @@ class TestAnonymiserServicePrivacy:
         caplog.set_level(logging.DEBUG)
 
         AnonymiserService(
-            ollama_base_url="http://localhost:11434",
+            ollama_base_url="http://secret@localhost:11434",
             model_name="test-model",
             timeout_seconds=2.0
         )
-
-        # Verify initialization logs contain non-sensitive info only
-        log_messages = [record.getMessage() for record in caplog.records]
-
-        # Should log initialization details
-        assert any("AnonymiserService initialized" in msg for msg in log_messages)
-
-        # Configuration values are okay to log (not sensitive)
-        assert any("localhost:11434" in msg for msg in log_messages)
+        assert "secret" not in caplog.text
 
 
 # Helper function to check if Ollama is running (for pytest skip conditions)

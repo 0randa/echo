@@ -21,38 +21,12 @@ in request memory and is discarded after anonymization completes.
 """
 
 import json
-import logging
 import re
 
 import httpx
 
 from config import config
 
-logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Runtime mode toggle — switched via admin dashboard
-# ---------------------------------------------------------------------------
-
-# Privacy-first default: stay local unless the admin explicitly switches to NanoGPT.
-_anonymiser_mode: str = "ollama"  # "ollama" | "nanogpt"
-
-
-def get_anonymiser_mode() -> str:
-    return _anonymiser_mode
-
-
-def set_anonymiser_mode(mode: str) -> None:
-    global _anonymiser_mode
-    if mode not in ("ollama", "nanogpt"):
-        raise ValueError(f"Unknown anonymiser mode: {mode!r}")
-    _anonymiser_mode = mode
-    logger.info("Anonymiser mode switched to: %s", mode)
-
-
-# ---------------------------------------------------------------------------
-# Custom exception hierarchy
-# ---------------------------------------------------------------------------
 
 class AnonymiserError(Exception):
     """Base exception for all anonymiser errors."""
@@ -126,12 +100,6 @@ class AnonymiserService:
         self._model = model_name or getattr(config, "OLLAMA_MODEL", "anonymizer")
         self._timeout = timeout_seconds
         self._client: httpx.AsyncClient | None = None
-        logger.info(
-            "AnonymiserService initialized: url=%s model=%s timeout=%.1fs",
-            self._base_url,
-            self._model,
-            self._timeout,
-        )
 
     # ------------------------------------------------------------------
     # Lifecycle helpers
@@ -224,14 +192,12 @@ class AnonymiserService:
         # Extract the first JSON object from the response
         match = re.search(r"\{.*\}", cleaned, re.DOTALL)
         if not match:
-            logger.warning("Anonymiser: no JSON object found in model output; returning original text")
             return original
 
         try:
             data = json.loads(match.group(0))
             replacements = data.get("replacements", [])
-        except (json.JSONDecodeError, AttributeError) as exc:
-            logger.warning("Anonymiser: failed to parse replacements JSON: %s", exc)
+        except (json.JSONDecodeError, AttributeError):
             return original
 
         result = original
@@ -244,77 +210,8 @@ class AnonymiserService:
         return result
 
 
-# ---------------------------------------------------------------------------
-# NanoGPT-backed anonymiser (cloud alternative, same prompt)
-# ---------------------------------------------------------------------------
-
-_NANOGPT_ANONYMISE_MODEL = "openai/gpt-oss-120b"
-_NANOGPT_BASE_URL = "https://nano-gpt.com/api/v1"
-
-
-async def _nanogpt_anonymize(raw_text: str) -> str:
-    """
-    Anonymise raw_text using NanoGPT (gpt-oss-120b) instead of local Ollama.
-
-    Uses the identical system prompt and replacement logic as AnonymiserService.
-
-    PRIVACY: raw_text is sent to the NanoGPT API (external). Only use this
-    mode when the privacy trade-off is acceptable for the deployment context.
-    """
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        try:
-            response = await client.post(
-                f"{_NANOGPT_BASE_URL}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {config.NANOGPT_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": _NANOGPT_ANONYMISE_MODEL,
-                    "messages": [
-                        {"role": "system", "content": AnonymiserService._SYSTEM_PROMPT},
-                        {"role": "user", "content": f"Anonymize: {raw_text}"},
-                    ],
-                    "max_tokens": 256,
-                    "stream": False,
-                },
-            )
-        except httpx.ConnectError as exc:
-            raise OllamaConnectionError("Could not connect to NanoGPT API.") from exc
-        except httpx.TimeoutException as exc:
-            raise OllamaTimeoutError("NanoGPT anonymiser request timed out.") from exc
-        except httpx.RequestError as exc:
-            raise OllamaConnectionError(f"Network error contacting NanoGPT API: {exc}") from exc
-
-    if response.status_code != 200:
-        raise OllamaResponseError(f"NanoGPT API returned HTTP {response.status_code}.")
-
-    try:
-        content = response.json()["choices"][0]["message"]["content"].strip()
-    except Exception as exc:
-        raise OllamaResponseError("Could not parse NanoGPT API response.") from exc
-
-    return AnonymiserService._apply_replacements(raw_text, content)
-
-
-# ---------------------------------------------------------------------------
-# Module-level convenience helpers (kept for backward compatibility)
-# ---------------------------------------------------------------------------
-
 async def anonymize_text(raw_text: str) -> str:
-    """
-    Anonymize raw user text by removing PII while preserving emotional context.
-
-    Dispatches to Ollama (local) or NanoGPT API depending on the runtime mode
-    set via the admin dashboard.
-
-    PRIVACY: This function MUST be called before passing text to any other
-    service or API. The raw_text parameter contains sensitive mental health
-    content and potential PII.
-    """
-    if _anonymiser_mode == "nanogpt":
-        return await _nanogpt_anonymize(raw_text)
-
+    """Always run the local model before any downstream processing."""
     service = AnonymiserService()
     try:
         return await service.anonymise(raw_text)
