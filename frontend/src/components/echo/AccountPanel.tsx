@@ -18,12 +18,6 @@ interface AccountPanelProps {
 
 const DEFAULT_COLOR = COLORS.find(c => c.hex === DEFAULT_PERSONA.color) || COLORS[1]; // Rose gold fallback
 
-/** Compute slider track background for dynamic fill effect */
-function sliderBg(value: number, min: number, max: number) {
-  const pct = ((value - min) / (max - min)) * 100;
-  return `linear-gradient(to right, var(--echo-accent) ${pct}%, var(--echo-bg-warm) ${pct}%)`;
-}
-
 export function AccountPanel({
   email,
   onBack,
@@ -43,7 +37,6 @@ export function AccountPanel({
     COLORS.find((c) => c.hex === (persona.color ?? "")) ?? DEFAULT_COLOR;
   const [activeColor, setActiveColor] = useState(savedColor);
 
-  const [avatarOpacity, setAvatarOpacity] = useState(0.95);
 
   const handleNav = (delta: number) => {
     const next = (selectedIdx + delta + AVATARS.length) % AVATARS.length;
@@ -98,7 +91,6 @@ export function AccountPanel({
                 alt={currentAvatar.label}
                 className="h-32 w-32 object-contain transition-all duration-300"
                 style={{
-                  opacity: avatarOpacity,
                   filter: activeColor.filter,
                 }}
               />
@@ -106,23 +98,6 @@ export function AccountPanel({
 
             {/* Controls */}
             <div className="flex w-full flex-1 flex-col gap-5">
-              {/* Opacity slider */}
-              <div>
-                <label className="mb-2 block text-[12px] font-medium text-echo-text-soft">
-                  Opacity
-                </label>
-                <input
-                  type="range"
-                  min="0.3"
-                  max="1"
-                  step="0.05"
-                  value={avatarOpacity}
-                  onChange={(e) => setAvatarOpacity(parseFloat(e.target.value))}
-                  className="persona-slider w-full"
-                  style={{ background: sliderBg(avatarOpacity, 0.3, 1) }}
-                />
-              </div>
-
               {/* Tone swatches */}
               <div>
                 <label className="mb-2 block text-[12px] font-medium text-echo-text-soft">
@@ -213,25 +188,6 @@ export function AccountPanel({
             </button>
           </div>
 
-          {/* Dot progress indicator */}
-          <div className="mt-4 flex justify-center gap-1.5">
-            {AVATARS.map((_, i) => (
-              <div
-                key={i}
-                className="rounded-full transition-all duration-300"
-                style={{
-                  width: i === selectedIdx ? "16px" : "6px",
-                  height: "6px",
-                  backgroundColor:
-                    i === selectedIdx ? activeColor.hex : "var(--echo-text-muted)",
-                }}
-              />
-            ))}
-          </div>
-
-          <p className="mt-3 text-center text-[11px] font-light text-echo-text-muted">
-            {currentAvatar.label}
-          </p>
         </div>
 
         {/* Account info card */}
@@ -262,12 +218,6 @@ export function AccountPanel({
             </button>
           </div>
 
-          <div className="flex items-center justify-between px-4 py-4 text-sm text-echo-text">
-            <span className="font-normal">Password</span>
-            <span className="cursor-pointer text-[13.5px] font-normal text-echo-accent">
-              Change
-            </span>
-          </div>
         </div>
 
         {/* Privacy banner */}
@@ -312,41 +262,6 @@ export function AccountPanel({
         )}
       </div>
 
-      {/* Slider styles — thumb colour uses accent token */}
-      <style>{`
-        .persona-slider {
-          -webkit-appearance: none;
-          appearance: none;
-          height: 4px;
-          border-radius: 99px;
-          outline: none;
-          cursor: pointer;
-        }
-        .persona-slider::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          appearance: none;
-          width: 18px;
-          height: 18px;
-          border-radius: 50%;
-          background: var(--echo-accent);
-          border: 2px solid var(--echo-card);
-          box-shadow: 0 1px 6px rgba(0,0,0,0.20);
-          cursor: pointer;
-          transition: transform 0.15s;
-        }
-        .persona-slider::-webkit-slider-thumb:hover {
-          transform: scale(1.15);
-        }
-        .persona-slider::-moz-range-thumb {
-          width: 18px;
-          height: 18px;
-          border-radius: 50%;
-          background: var(--echo-accent);
-          border: 2px solid var(--echo-card);
-          box-shadow: 0 1px 6px rgba(0,0,0,0.20);
-          cursor: pointer;
-        }
-      `}</style>
     </div>
   );
 }
