@@ -25,7 +25,7 @@ import {
   deleteThought,
   resolveThought as resolveThoughtLocal,
   saveJwt,
-  getJwt,
+  clearJwt,
   clearAllData,
   hasCompletedOnboarding,
   markOnboardingComplete,
@@ -75,18 +75,6 @@ import { SafetyBanner } from "@/components/echo/SafetyBanner";
 import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
-
-/* ── Screen ↔ URL path mapping ── */
-const SCREEN_TO_PATH: Partial<Record<AppScreen, string>> = {
-  thoughts: "/thoughts",
-  account: "/account",
-  about: "/about",
-  privacy: "/privacy",
-};
-
-const PATH_TO_SCREEN: Record<string, AppScreen> = Object.fromEntries(
-  Object.entries(SCREEN_TO_PATH).map(([screen, path]) => [path, screen as AppScreen])
-);
 
 /* ── Demo seed data for when backend is unavailable ── */
 const SEED_THOUGHTS: ThoughtResponse[] = [
@@ -153,7 +141,7 @@ export default function EchoApp() {
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
-  const [userEmail, setUserEmail] = useState("user@example.com");
+  const [userEmail, setUserEmail] = useState("");
 
   const [thoughtHistory, setThoughtHistory] = useState<LocalThought[]>([]);
   const [presenceLevel, setPresenceLevel] = useState<PresenceLevel>(0);
@@ -171,58 +159,9 @@ export default function EchoApp() {
     });
   }, []);
 
-  /* ── Resolve initial URL path to screen ── */
-  const initialPathResolved = useRef(false);
-
   useEffect(() => {
-    const hasOnboarded = hasCompletedOnboarding();
-    const hasToken = getJwt();
-
-    if (!hasOnboarded) {
-      setScreen("onboarding");
-    } else if (!hasToken) {
-      setScreen("auth");
-    } else {
-      // Check if the URL path maps to a panel screen
-      const pathname = window.location.pathname;
-      const targetScreen = PATH_TO_SCREEN[pathname];
-      if (targetScreen && !initialPathResolved.current) {
-        setScreen(targetScreen);
-      } else {
-        setScreen("home");
-      }
-    }
-    initialPathResolved.current = true;
-
-    getThoughtHistory().then(setThoughtHistory);
-    refreshSavedAnchorIds();
-  }, [refreshSavedAnchorIds]);
-
-  /* ── Sync URL when screen changes ── */
-  useEffect(() => {
-    if (!initialPathResolved.current) return;
-    const targetPath = (SCREEN_TO_PATH as Record<AppScreen, string | undefined>)[screen];
-    const currentPath = window.location.pathname;
-    if (targetPath && currentPath !== targetPath) {
-      window.history.replaceState(null, "", targetPath);
-    } else if (!targetPath && currentPath !== "/") {
-      window.history.replaceState(null, "", "/");
-    }
-  }, [screen]);
-
-  /* ── Handle browser back/forward ── */
-  useEffect(() => {
-    const handlePopState = () => {
-      const pathname = window.location.pathname;
-      const targetScreen = PATH_TO_SCREEN[pathname];
-      if (targetScreen) {
-        setScreen(targetScreen);
-      } else {
-        setScreen("home");
-      }
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    // A saved token cannot unlock the password-derived, memory-only history key.
+    if (hasCompletedOnboarding()) setScreen("auth");
   }, []);
 
   /* Capacitor native platform setup (Android back button, status bar) */
@@ -245,6 +184,7 @@ export default function EchoApp() {
       });
 
       const listener = await CapApp.addListener("backButton", () => {
+        if (["auth", "onboarding", "processing"].includes(screenRef.current)) return;
         if (screenRef.current !== "home") {
           setScreen("home");
         } else {
@@ -316,7 +256,7 @@ export default function EchoApp() {
 
   const handleUnauthorized = useCallback(() => {
     clearKey();
-    clearAllData();
+    clearJwt();
     setSavedAnchors([]);
     setSavedAnchorIds(new Set());
     setAuthError("Your session has expired. Please sign in again.");
@@ -473,8 +413,8 @@ export default function EchoApp() {
       try {
         const authFn = mode === "login" ? login : register;
         const result = await authFn({ email, password });
-        saveJwt(result.access_token);
         await initializeKey(password, email);
+        saveJwt(result.access_token);
         setUserEmail(email);
         refreshHistory();
         refreshSavedAnchorIds();
@@ -536,7 +476,7 @@ export default function EchoApp() {
       /* clear local regardless */
     }
     clearKey();
-    clearAllData();
+    clearJwt();
     setSavedAnchors([]);
     setSavedAnchorIds(new Set());
     setScreen("auth");
