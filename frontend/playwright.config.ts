@@ -11,8 +11,8 @@ export default defineConfig({
   reporter: "html",
   use: {
     baseURL: BASE_URL,
-    trace: "on-first-retry",
-    screenshot: "only-on-failure",
+    trace: "off",
+    screenshot: "off",
   },
   projects: [
     {
