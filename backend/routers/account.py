@@ -1,19 +1,11 @@
-"""
-Account router: DELETE /account
-
-Handles account deletion (GDPR compliance).
-
-PRIVACY: Deletes only server-side data (email + password hash + theme linkages).
-Device-stored data (raw thoughts, history, trends, Future You letters) is cleared
-client-side via localStorage.clear().
-"""
-
+"""Async account deletion route: clears PostgreSQL account and ownership links."""
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import Account, MessageTheme, get_db
-from services import auth as auth_service
+from database import Account, MessageTheme, get_async_db
+from services.auth import decode_access_token
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -21,35 +13,20 @@ router = APIRouter(prefix="/account", tags=["account"])
 @router.delete("", response_model=dict)
 async def delete_account(
     authorization: str | None = Header(None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_async_db),
 ):
-    """
-    Delete user account and all associated server-side data.
-
-    Removes:
-    - Email + password hash from database
-    - All theme linkages (account_id -> message_id mappings)
-
-    Does NOT remove:
-    - Anonymized thoughts in Elasticsearch (no user linkage exists)
-    - Device-stored raw thoughts (handled client-side)
-
-    PRIVACY: After deletion, no server-side link between email and thoughts remains.
-    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid authorization header")
 
-    token = authorization.removeprefix("Bearer ")
-    user_id = auth_service.decode_access_token(token)
+    user_id = decode_access_token(authorization.removeprefix("Bearer "))
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    account = db.query(Account).filter(Account.id == user_id).first()
+    account = await db.scalar(select(Account).where(Account.id == user_id))
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    db.query(MessageTheme).filter(MessageTheme.account_id == user_id).delete()
-    db.delete(account)
-    db.commit()
-
+    await db.execute(delete(MessageTheme).where(MessageTheme.account_id == user_id))
+    await db.delete(account)
+    await db.commit()
     return {"deleted": True}
