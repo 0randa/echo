@@ -2,6 +2,7 @@
 # FastAPI mental health platform backend service
 
 FROM python:3.11-slim
+COPY --from=ghcr.io/astral-sh/uv:0.8.0 /uv /usr/local/bin/uv
 
 # Set working directory
 WORKDIR /app
@@ -18,12 +19,14 @@ RUN apt-get update && \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements file
-COPY requirements.txt .
+# Compose mounts the source tree at /app. Keep Linux dependencies outside that mount.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    UV_PYTHON_DOWNLOADS=never
 
-# Install Python dependencies
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+COPY pyproject.toml uv.lock .python-version ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_LINK_MODE=copy uv sync --frozen --no-dev --no-install-project
 
 # Copy application code
 COPY . .
