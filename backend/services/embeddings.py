@@ -1,11 +1,7 @@
-"""
-Sentence embedding service for semantic similarity search.
+"""Stage 3a: Local 384-dim sentence embeddings via all-MiniLM-L6-v2.
 
-Uses all-MiniLM-L6-v2 (384-dim) via sentence-transformers.
-Model is loaded lazily as a module-level singleton on first call.
-
-PRIVACY: This service only ever receives post-anonymisation, post-humanisation
-text. Raw thought text must never be passed here.
+Runs CPU-bound encoding in a worker thread via asyncio.to_thread so FastAPI's event
+loop stays responsive. Only receives post-anonymisation, post-humanisation text.
 """
 
 import asyncio
@@ -14,7 +10,6 @@ from functools import lru_cache
 from sentence_transformers import SentenceTransformer
 
 _MODEL_NAME = "all-MiniLM-L6-v2"
-_DIMS = 384
 
 
 @lru_cache(maxsize=1)
@@ -23,22 +18,7 @@ def _get_model() -> SentenceTransformer:
 
 
 async def embed(text: str) -> list[float]:
-    """
-    Embed text into a 384-dim unit-normalised vector.
-
-    Runs the CPU-bound encode() in a thread pool to avoid blocking the
-    asyncio event loop.
-
-    Args:
-        text: Anonymised/humanised thought text. Must NOT be raw user input.
-
-    Returns:
-        List of 384 floats (unit-normalised, suitable for cosine similarity).
-    """
-    loop = asyncio.get_event_loop()
-    model = _get_model()
-    vector = await loop.run_in_executor(
-        None,
-        lambda: model.encode(text, normalize_embeddings=True).tolist()
+    """Return a unit-normalised 384-float vector suitable for cosine similarity."""
+    return await asyncio.to_thread(
+        lambda: _get_model().encode(text, normalize_embeddings=True).tolist()
     )
-    return vector
