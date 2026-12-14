@@ -28,18 +28,16 @@ The count represents entries, including repeat authors. The app labels demo aggr
 
 ## Verification at handoff
 
-| Check | Result |
-| --- | --- |
-| Docker Compose | Configuration validated for all five services. Stack startup untested. |
-| Backend | 39 tests passed and Ruff passed. The cleanup replaced the older 416-test suite with focused tests. Coverage is not directly comparable. |
-| Frontend | Clean npm install, typecheck, lint and production build passed. |
-| Browser | 20 existing mobile and desktop Chromium tests passed using mocked API responses. |
-| Demo seed | The offline preview matches the bulk actions for 48 thoughts and 24 advice entries across eight themes. Embeddings were stubbed for the comparison. |
-| Pending | Live Ollama, NanoGPT, Elasticsearch and PostgreSQL remain unverified. |
+The isolated stack ran PostgreSQL 15, Elasticsearch 8.13, Qwen 3.5 0.8B via Ollama, MiniLM and FastAPI in Docker. Next.js ran locally with Chromium at 375px. The API used a temporary HTTPS certificate. NanoGPT alone was replaced with a deterministic loopback mock.
 
-## Next steps
+- Seeded 48 fictional thoughts and 24 advice entries. One synthetic name was removed by Qwen. This single example cannot establish anonymisation accuracy.
+- Verified registration, login, six initial ranked matches, exclusion of the submitted entry, pagination, verbatim advice and cross-account restrictions.
+- Verified deleting a thought removed its advice. Deleting an account left the shared entry available and removed ownership. Browser reload required sign-in and restored encrypted history.
+- Stopping Ollama returned 503, preserved the draft and made zero classifier requests. A stopped Elasticsearch cluster originally returned false success. After the fix, both a stopped cluster and a write-blocked index returned 503. The browser retained its draft and the healthy API flow passed again after recovery.
+- The backend suite passed 42 tests. See [PR checks](https://github.com/0randa/echo/pull/1/checks) for hosted build and browser results.
 
-1. Follow the [local setup](../README.md#run-locally). Preview the seed plan with `docker compose exec backend python -m scripts.seed_elastic --dry-run`. Avoid `--force`, which deletes indices.
-2. Use a fictional account and disposable data. Verify that a thought returns ranked cards, an author can attach advice and a second account cannot edit or delete that entry. Confirm that a reload requires sign-in and encrypted history survives it.
-3. In an isolated environment, test an unavailable anonymiser. The submission should stop, the draft should remain and no raw text should reach external services or logs. Review the [deployment risks](PRIVACY.md#before-a-wider-rollout) before hosting.
-4. Review changes one logical group at a time. Pair moves with their new paths and include README images with the README. Aim for 100–200 changed lines per commit. Keep each oversized deletion intact in its own commit. Use the configured Git author without co-author trailers.
+## Outstanding risks
+
+- A redacted history scan found two historical API keys and a JWT secret. The local configuration no longer uses those credentials. Identify the NanoGPT and Elastic account owners and confirm revocation. Replace reused signing secrets on any other installations.
+- Live NanoGPT classification, hosted deployment and production load remain untested. The local mock always selects work stress, so it cannot validate theme accuracy.
+- See [privacy and limitations](PRIVACY.md) before using the app beyond fictional demos.

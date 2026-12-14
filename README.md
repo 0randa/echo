@@ -28,13 +28,25 @@ Use Docker Compose v2. From the repository root, copy the example if you haven't
 cp -n .env.example .env
 ```
 
-Set `NANOGPT_API_KEY` and a unique `JWT_SECRET` in `.env`. For local Compose, use `ELASTIC_HOST=http://elasticsearch:9200` and leave the Elastic Cloud ID and API key empty.
+Set a unique `JWT_SECRET` in `.env`. Use `ELASTIC_HOST=http://elasticsearch:9200` and leave the Elastic Cloud ID and API key empty.
+
+For a development run without paid requests, set these two values in `.env`. The local mock always returns the same fictional work-stress example. Qwen still runs first, and the app still uses real embeddings and search. Use a disposable index for these tests.
+
+```dotenv
+NANOGPT_BASE_URL=http://127.0.0.1:18081/v1
+NANOGPT_API_KEY=local-mock
+```
+
+Start the mock inside the backend container each time the container starts.
 
 ```sh
 docker compose up -d
+docker compose exec -d backend python -m scripts.mock_nanogpt
 docker compose ps
 docker compose exec ollama ollama list
 ```
+
+For live classification, remove the base URL override, supply your own NanoGPT key and skip the mock command. Live requests can incur charges.
 
 Wait for `qwen3.5:0.8b` to finish downloading. Open [Echo](http://localhost:3000), create an account and try a fictional example. [API documentation](http://localhost:8000/docs) is available locally.
 

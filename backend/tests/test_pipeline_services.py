@@ -210,7 +210,7 @@ class TestStage3EmbeddingsAndElastic:
             ]
             assert await elastic.delete_thought("msg-1") is True
 
-            # Transport errors degrade gracefully without crashing callers
+            # A search outage must not be reported as zero matching entries.
             mock_es.search.side_effect = TransportError("cluster unavailable")
-            empty = await elastic.search_similar_thoughts("burnout", SAMPLE_VECTOR)
-            assert empty == {"thoughts": [], "total": 0, "search_after": None}
+            with pytest.raises(RuntimeError, match="Search unavailable"):
+                await elastic.search_similar_thoughts("burnout", SAMPLE_VECTOR)

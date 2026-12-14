@@ -1,6 +1,5 @@
 """Thought pipeline routes: submit, paginate matches, weekly aggregates, and delete."""
 
-import asyncio
 import json
 import uuid
 
@@ -83,34 +82,33 @@ async def submit_thought(
                 theme_category=theme_category,
             )
         )
-        try:
-            await db.commit()
-        except Exception as exc:
-            await db.rollback()
-            raise HTTPException(status_code=503, detail="Could not record submission.") from exc
 
-    # Index the new entry and search existing entries in the same theme concurrently.
-    _, search_outcome = await asyncio.gather(
-        elastic.index_thought(
-            message_id=message_id,
-            humanised_text=humanised_text,
-            theme_category=theme_category,
-            sentiment_vector=sentiment_vector,
-        ),
-        elastic.search_similar_thoughts(
+    # A failed search must leave no shared entry for a retry to duplicate.
+    indexed = False
+    try:
+        search_result = await elastic.search_similar_thoughts(
             theme_category=theme_category,
             sentiment_vector=sentiment_vector,
             limit=20,
             exclude_message_id=message_id,
-        ),
-        return_exceptions=True,
-    )
-
-    search_result = (
-        search_outcome
-        if not isinstance(search_outcome, Exception)
-        else {"thoughts": [], "total": 0, "search_after": None}
-    )
+        )
+        if authorization:
+            await db.flush()
+        indexed = await elastic.index_thought(
+            message_id=message_id,
+            humanised_text=humanised_text,
+            theme_category=theme_category,
+            sentiment_vector=sentiment_vector,
+        )
+        if not indexed:
+            raise RuntimeError("Index unavailable")
+        if authorization:
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        if indexed:
+            await elastic.delete_thought(message_id)
+        raise HTTPException(status_code=503, detail="Could not complete submission.") from None
 
     return ThoughtSubmitResult(
         message_id=message_id,
@@ -143,7 +141,7 @@ async def get_similar_thoughts(
     try:
         thought_doc = await elastic.get_thought_by_id(message_id)
     except Exception:
-        thought_doc = None
+        raise HTTPException(status_code=503, detail="Search unavailable.") from None
 
     if thought_doc is None:
         raise HTTPException(status_code=404, detail="Thought not found.")
@@ -157,7 +155,7 @@ async def get_similar_thoughts(
             search_after=parsed_cursor,
         )
     except Exception:
-        search_result = {"thoughts": [], "total": 0, "search_after": None}
+        raise HTTPException(status_code=503, detail="Search unavailable.") from None
 
     return PaginatedThoughts(**search_result)
 

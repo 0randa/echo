@@ -17,6 +17,6 @@ Echo is a peer-support prototype. Use fictional examples for demos and testing. 
 ## Before a wider rollout
 
 - Require HTTPS. Keep databases and Ollama private. Disable IP and request-body logging in proxies, monitoring and application services. Keep submitted values out of validation errors and traces.
-- Rotate any credentials previously committed in example files if they were valid. Check older installations for a seeded demo account. Repository cleanup leaves Git history and existing databases intact.
+- Treat historical NanoGPT, Elastic and JWT credentials as compromised. The provider account owners must confirm revocation of both API keys. Replace any reused JWT secret and sign in again. Check older installations for a seeded demo account. Repository cleanup leaves Git history and existing databases intact.
 - Test missed identifiers and latency with fictional inputs against real services. Exact scoring grows more expensive as a theme grows. Rate limiting operates per process.
-- Test search and indexing failures separately. A search outage may look like zero matches. Failed indexing can leave an entry unavailable to others.
+- Test search and indexing failures separately. Submission failures return 503 and preserve the draft. PostgreSQL and Elasticsearch do not share a transaction, so an ambiguous write timeout or failed cleanup can still leave an orphaned entry.
