@@ -59,7 +59,8 @@ logs/security/
 project_index.json
 
 # Test results (Playwright run output)
-frontend/test-results/
+frontend/playwright-report/
+frontend/screenshots/
 test-results/
 
 # Python caches
