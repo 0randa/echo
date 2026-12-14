@@ -154,3 +154,40 @@ class TestResolutionAndRequestGuards:
     def test_health_and_unknown_routes(self, client):
         assert client.get("/health").json() == {"status": "healthy"}
         assert client.get("/api/v1/nonexistent").status_code == 404
+
+
+def test_failed_search_never_publishes_a_thought(client):
+    with (
+        patch.object(anonymiser, "anonymize_text", AsyncMock(return_value="Processed")),
+        patch.object(ai, "humanize_and_classify", AsyncMock(return_value=("Sample", "burnout"))),
+        patch.object(embeddings, "embed", AsyncMock(return_value=SAMPLE_VECTOR)),
+        patch.object(elastic, "search_similar_thoughts", AsyncMock(side_effect=RuntimeError)),
+        patch.object(elastic, "index_thought", AsyncMock()) as index,
+    ):
+        response = client.post("/api/v1/thoughts", json={"text": "Fictional sample"})
+    assert response.status_code == 503
+    assert "match_count" not in response.json()
+    index.assert_not_awaited()
+
+
+def test_failed_index_does_not_commit_ownership(client):
+    headers = register_and_auth_headers(client)
+    with (
+        patch.object(anonymiser, "anonymize_text", AsyncMock(return_value="Processed")),
+        patch.object(ai, "humanize_and_classify", AsyncMock(return_value=("Sample", "burnout"))),
+        patch.object(embeddings, "embed", AsyncMock(return_value=SAMPLE_VECTOR)),
+        patch.object(elastic, "search_similar_thoughts", AsyncMock(return_value={
+            "thoughts": [], "total": 0, "search_after": None,
+        })),
+        patch.object(elastic, "index_thought", AsyncMock(return_value=False)) as index,
+    ):
+        response = client.post("/api/v1/thoughts", headers=headers, json={"text": "Fictional sample"})
+    assert response.status_code == 503
+    message_id = index.await_args.kwargs["message_id"]
+    assert client.delete(f"/api/v1/thoughts/{message_id}", headers=headers).status_code == 404
+
+
+def test_pagination_distinguishes_outage_from_missing_entry(client):
+    with patch.object(elastic, "get_thought_by_id", AsyncMock(side_effect=RuntimeError)):
+        response = client.get("/api/v1/thoughts/similar", params={"message_id": "missing"})
+    assert response.status_code == 503

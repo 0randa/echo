@@ -73,8 +73,8 @@ async def init_elasticsearch() -> None:
                 cloud_id=config.ELASTIC_CLOUD_ID,
                 api_key=config.ELASTIC_API_KEY,
             )
-        except ValueError as exc:
-            logger.warning("Invalid Elastic Cloud credentials (%s); falling back to ELASTIC_HOST", exc)
+        except ValueError:
+            logger.warning("Invalid Elastic Cloud credentials")
 
     if _es_client is None:
         kwargs: dict[str, Any] = {"hosts": [config.ELASTIC_HOST]}
@@ -84,8 +84,8 @@ async def init_elasticsearch() -> None:
 
     try:
         await _ensure_indices_exist(_es_client)
-    except Exception as exc:
-        logger.warning("Elasticsearch index check skipped at startup: %s", exc)
+    except Exception:
+        logger.warning("Elasticsearch index check skipped at startup")
 
 
 async def close_elasticsearch() -> None:
@@ -120,8 +120,8 @@ async def index_thought(
             refresh="true",
         )
         return True
-    except TransportError as exc:
-        logger.error("Failed to index thought %s: %s", message_id, exc)
+    except TransportError:
+        logger.error("Failed to index thought")
         return False
 
 
@@ -148,7 +148,7 @@ async def search_similar_thoughts(
 ) -> dict[str, Any]:
     """Rank entries in the same theme by exact cosine similarity with search_after pagination."""
     if _es_client is None:
-        return {"thoughts": [], "total": 0, "search_after": None}
+        raise RuntimeError("Search unavailable")
 
     bool_query: dict[str, Any] = {
         "filter": [
@@ -198,9 +198,8 @@ async def search_similar_thoughts(
         ]
         next_cursor = hits[-1]["sort"] if hits and len(hits) == limit else None
         return {"thoughts": thoughts, "total": total, "search_after": next_cursor}
-    except TransportError as exc:
-        logger.error("Failed to search similar thoughts for theme %s: %s", theme_category, exc)
-        return {"thoughts": [], "total": 0, "search_after": None}
+    except TransportError:
+        raise RuntimeError("Search unavailable") from None
 
 
 async def get_aggregates() -> list[dict[str, Any]]:
@@ -235,14 +234,14 @@ async def get_aggregates() -> list[dict[str, Any]]:
                 }
             )
         return results
-    except Exception as exc:
-        logger.error("Failed to get theme aggregates for %s: %s", week, exc)
+    except Exception:
+        logger.error("Failed to get theme aggregates")
         return []
 
 
 async def get_thought_by_id(message_id: str) -> dict[str, Any] | None:
     if _es_client is None:
-        return None
+        raise RuntimeError("Search unavailable")
 
     try:
         response = await _es_client.search(
@@ -268,7 +267,7 @@ async def get_thought_by_id(message_id: str) -> dict[str, Any] | None:
             "has_resolution": source.get("has_resolution", False),
         }
     except Exception:
-        return None
+        raise RuntimeError("Search unavailable") from None
 
 
 async def store_resolution(message_id: str, resolution_text: str) -> bool:
@@ -295,8 +294,8 @@ async def store_resolution(message_id: str, resolution_text: str) -> bool:
             refresh="true",
         )
         return True
-    except TransportError as exc:
-        logger.error("Failed to store resolution for thought %s: %s", message_id, exc)
+    except TransportError:
+        logger.error("Failed to store resolution for thought")
         return False
 
 
