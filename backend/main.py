@@ -1,168 +1,132 @@
-"""
-Echo Backend - FastAPI Application
+"""Echo FastAPI entrypoint.
 
-Main application entry point for the Echo mental health platform.
-
-PRIVACY ARCHITECTURE:
-- Raw thought text is NEVER logged or persisted on the server
-- All user thoughts are anonymized immediately upon receipt
-- Only anonymized + humanized text reaches Elasticsearch
-- No account_id linkage in Elastic documents
-
-This application orchestrates the three-stage AI pipeline:
-1. Qwen3.5-0.8B via Ollama (strips PII, preserves emotion)
-2. NanoGPT API — qwen3.5-122b-a10b (humanizes anonymized text)
-3. Elasticsearch Serverless (semantic matching, zero account linkage)
+Privacy invariants enforced at the HTTP boundary:
+- Access logging is disabled so client IP addresses are never written to logs.
+- Request bodies are capped at 10 KB via Content-Length before parsing and never logged.
+- Validation (422) and server (500) error handlers strip input values and stack details.
 """
 
 import logging
+import sys
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import config
 from database import init_db
-from middleware.cors import get_cors_middleware
-from middleware.logging import get_logging_config, setup_application_logging
-from middleware.request_size import add_request_size_middleware
 from routers import account, auth, resolution, thoughts
+from services.anonymiser import close_anonymiser
 from services.elastic import close_elasticsearch, init_elasticsearch
 
+MAX_REQUEST_BYTES = 10 * 1024  # 10 KB
 
-# Application lifecycle management
+
+def configure_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=[logging.StreamHandler(sys.stdout)],
+    )
+    logging.getLogger("uvicorn.access").disabled = True
+    for noisy in ("elasticsearch", "httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """
-    Application lifespan handler for startup and shutdown events.
-
-    Startup:
-    - Configure application logging
-    - Validate configuration
-    - Log privacy reminders
-
-    Shutdown:
-    - Clean up resources (if any)
-    """
-    # Startup
-    setup_application_logging()
+async def lifespan(_: FastAPI):
+    configure_logging()
     logger = logging.getLogger("echo")
-
-    logger.info("Echo Backend Starting...")
-    logger.info(f"Server: {config.HOST}:{config.PORT}")
-    logger.info(f"CORS Origins: {config.CORS_ORIGINS}")
-    logger.info(f"Ollama Host: {config.OLLAMA_HOST}")
-
-    # Validate configuration
-    missing_config = config.validate()
-    if missing_config:
-        logger.warning(f"Missing configuration: {', '.join(missing_config)}")
-        logger.warning("Some features may not work correctly")
-    else:
-        logger.info("Configuration validated")
-
-    # Initialize database tables (accounts, message_themes)
-    init_db()
-
-    # Initialize Elasticsearch
+    missing = config.validate()
+    if missing:
+        logger.warning("Missing configuration: %s", ", ".join(missing))
+    await init_db()
     await init_elasticsearch()
-
     yield
-
-    # Shutdown
-    logger.info("Echo Backend Shutting Down...")
+    await close_anonymiser()
     await close_elasticsearch()
 
 
-# Create FastAPI application
 app = FastAPI(
     title="Echo API",
-    description="Ambient anonymous solidarity through semantic matching",
+    description="Privacy-preserving peer support through local anonymisation and semantic matching",
     version="1.0.0",
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "Cache-Control"],
+    expose_headers=["X-Echo-Demo", "Content-Length", "Content-Type"],
+    max_age=600,
+)
 
-# Configure CORS middleware
-get_cors_middleware(app, config.CORS_ORIGINS)
 
-# Enforce request body size limit (default 10KB)
-add_request_size_middleware(app)
+@app.middleware("http")
+async def enforce_request_size(request: Request, call_next):
+    """Reject oversized payloads using Content-Length without reading or logging the body."""
+    raw_length = request.headers.get("content-length")
+    if raw_length is not None:
+        try:
+            size = int(raw_length)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
+        if size > MAX_REQUEST_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": f"Request body exceeds {MAX_REQUEST_BYTES} bytes."},
+            )
+    return await call_next(request)
 
 
-# Health check endpoint (no prefix - available at root)
 @app.get("/health", tags=["health"])
 async def health_check():
-    """
-    Health check endpoint for monitoring and container orchestration.
-
-    Returns:
-        {"status": "healthy"}
-    """
     return {"status": "healthy"}
 
 
-# Include all routers with /api/v1 prefix
-app.include_router(thoughts.router, prefix="/api/v1")
-app.include_router(auth.router, prefix="/api/v1")
-app.include_router(resolution.router, prefix="/api/v1")
-app.include_router(account.router, prefix="/api/v1")
-
-# Root endpoint
 @app.get("/", tags=["root"])
 async def root():
-    """
-    Root endpoint - provides API information.
-
-    Returns:
-        API metadata and available endpoints
-    """
     return {
         "name": "Echo API",
         "version": "1.0.0",
-        "description": "Ambient anonymous solidarity through semantic matching",
         "docs": "/docs",
         "health": "/health",
         "endpoints": {
             "thoughts": "/api/v1/thoughts",
-            "auth": "/api/v1/auth",
             "resolution": "/api/v1/resolution",
+            "auth": "/api/v1/auth",
             "account": "/api/v1/account",
         },
     }
 
 
-# Custom exception handlers
+app.include_router(thoughts.router, prefix="/api/v1")
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(resolution.router, prefix="/api/v1")
+app.include_router(account.router, prefix="/api/v1")
+
+
 @app.exception_handler(404)
-async def not_found_handler(request, exc):
-    """Custom 404 handler."""
-    return JSONResponse(
-        status_code=404,
-        content={"detail": "Endpoint not found"},
-    )
+async def not_found_handler(_, __):
+    return JSONResponse(status_code=404, content={"detail": "Endpoint not found"})
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request, exc: RequestValidationError):
-    # Pydantic errors can contain entire request bodies, including passwords.
-    errors = [{"type": error["type"]} for error in exc.errors()]
-    return JSONResponse(status_code=422, content={"detail": errors})
+async def validation_exception_handler(_, exc: RequestValidationError):
+    # Return error categories only — Pydantic's default payload echoes raw inputs and passwords.
+    return JSONResponse(
+        status_code=422,
+        content={"detail": [{"type": err["type"]} for err in exc.errors()]},
+    )
 
 
 @app.exception_handler(Exception)
-async def internal_error_handler(request, exc):
+async def internal_error_handler(_, exc: Exception):
     logging.getLogger("echo").error("Request failed (%s)", type(exc).__name__)
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(
-        "main:app",
-        host=config.HOST,
-        port=config.PORT,
-        reload=True,
-        log_config=get_logging_config(),
-    )
