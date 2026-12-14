@@ -1,23 +1,10 @@
-"""
-Anonymizer service for PII removal.
+"""Stage 1: Local PII anonymiser via Ollama (Qwen3.5-0.8B).
 
-Uses Qwen3.5-0.8B via Ollama (/api/chat endpoint).
-
-CRITICAL: This service MUST be called FIRST in any pipeline that handles
-user-generated text. Raw thoughts must be anonymized immediately upon receipt
-and NEVER written to disk, logs, or any persistent storage.
-
-The anonymizer:
-1. Strips PII (names, companies, locations, etc.)
-2. Preserves emotional specificity and context
-3. Returns anonymized text suitable for NanoGPT humanization
-
-Example:
-    Input:  "My boss David at Google undermines me"
-    Output: "My [male name] at [tech company] undermines me"
-
-Privacy guarantee: Raw input text is NEVER logged or stored. It exists only
-in request memory and is discarded after anonymization completes.
+Instead of trusting a small 0.8B model to freely rewrite sensitive text (which risks
+hallucinations or prompt injection), the model returns a JSON list of exact token
+replacements: {"replacements": [{"original": "David", "replacement": "[male name]"}]}.
+_apply_replacements validates every token and bracketed placeholder before substituting,
+failing closed if the output is malformed.
 """
 
 import json
@@ -27,68 +14,56 @@ import httpx
 
 from config import config
 
+_PLACEHOLDER_PATTERN = re.compile(r"\[[a-zA-Z -]+\]")
+_PRONOUNS = frozenset({"i", "me", "my", "mine", "myself", "you", "your", "we", "us", "our"})
+
 
 class AnonymiserError(Exception):
-    """Base exception for all anonymiser errors."""
+    """Base exception for local anonymiser failures."""
 
 
 class OllamaConnectionError(AnonymiserError):
-    """Raised when the Ollama service cannot be reached."""
+    """Raised when Ollama cannot be reached."""
 
 
 class OllamaTimeoutError(AnonymiserError):
-    """Raised when a request to Ollama times out."""
+    """Raised when an Ollama request exceeds the configured timeout."""
 
 
 class OllamaResponseError(AnonymiserError):
-    """Raised when Ollama returns an unexpected or invalid response."""
+    """Raised when Ollama returns a non-200 status or invalid replacement JSON."""
 
-
-# ---------------------------------------------------------------------------
-# Service class
-# ---------------------------------------------------------------------------
 
 class AnonymiserService:
-    """
-    Wraps Ollama calls to the anonymizer SLM (Qwen3.5-0.8B via /api/chat).
-
-    Usage:
-        service = AnonymiserService()
-        anonymised = await service.anonymise(raw_text)
-        await service.close()
-
-    PRIVACY: The raw text parameter is never logged, stored, or passed to any
-    external service other than the local Ollama instance.
-    """
+    """Async Ollama client for Qwen3.5-0.8B structured token replacement."""
 
     _SYSTEM_PROMPT = (
         "You are a PII anonymizer. Output ONLY valid JSON.\n"
-        "Replace personal names (NOT pronouns like I/me/my/you) with [male name] or [female name].\n"
+        "Replace personal names (NOT pronouns like I/me/my/you/we/our) with [male name], [female name], or [person].\n"
         "Replace private company/employer names with [company].\n"
-        "Replace specific addresses and small locations with [location].\n"
-        "Replace emails with [email], phone numbers with [phone] and usernames with [username].\n"
-        "Replace ONLY the exact PII token, not surrounding words.\n"
-        'Output: {"replacements": [{"original": "exact token", "replacement": "placeholder"}]}\n'
+        "Replace specific cities, addresses, and locations with [location].\n"
+        "Replace emails with [email], phone numbers with [phone], and usernames with [username].\n"
+        "Do NOT replace ordinary nouns, times, days, or feelings. If there is no PII, return {\"replacements\": []}.\n"
+        'Output: {"replacements": [{"original": "exact token", "replacement": "[placeholder]"}]}\n'
         "\n"
         "Examples:\n"
         'Input: "My boss James at Amazon keeps undermining me."\n'
         'Output: {"replacements": [{"original": "James", "replacement": "[male name]"}, {"original": "Amazon", "replacement": "[company]"}]}\n'
         "\n"
-        'Input: "Emma called me from Initech."\n'
-        'Output: {"replacements": [{"original": "Emma", "replacement": "[female name]"}, {"original": "Initech", "replacement": "[company]"}]}\n'
+        'Input: "Talking with Dr. Lin in Sydney helped me reset expectations with my team."\n'
+        'Output: {"replacements": [{"original": "Dr. Lin", "replacement": "[person]"}, {"original": "Sydney", "replacement": "[location]"}]}\n'
         "\n"
-        'Input: "I feel so anxious and lost right now."\n'
+        'Input: "I cannot stop replaying tomorrow standup after closing my laptop for the night."\n'
         'Output: {"replacements": []}'
     )
 
+    # Note: qwen3.5:0.8b's Modelfile defaults to presence_penalty=1.5 (for <think> mode),
+    # which penalizes closing JSON brackets. Explicitly overriding presence_penalty=0.0
+    # disables the penalty sampler for deterministic JSON token extraction.
     _OPTIONS = {
-        "temperature": 0,
-        "top_p": 0.8,
-        "top_k": 20,
-        "min_p": 0.0,
-        "presence_penalty": 1.5,
-        "repeat_penalty": 1.0,
-        "num_predict": 2000,
+        "temperature": 0.0,
+        "presence_penalty": 0.0,
+        "num_predict": 256,
     }
 
     def __init__(
@@ -97,14 +72,10 @@ class AnonymiserService:
         model_name: str | None = None,
         timeout_seconds: float = 120.0,
     ) -> None:
-        self._base_url = (ollama_base_url or getattr(config, "OLLAMA_HOST", "http://localhost:11434")).rstrip("/")
-        self._model = model_name or getattr(config, "OLLAMA_MODEL", "anonymizer")
+        self._explicit_base_url = ollama_base_url.rstrip("/") if ollama_base_url else None
+        self._explicit_model = model_name
         self._timeout = timeout_seconds
         self._client: httpx.AsyncClient | None = None
-
-    # ------------------------------------------------------------------
-    # Lifecycle helpers
-    # ------------------------------------------------------------------
 
     def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -112,36 +83,15 @@ class AnonymiserService:
         return self._client
 
     async def close(self) -> None:
-        """Release the underlying HTTP client."""
         if self._client and not self._client.is_closed:
             await self._client.aclose()
 
-    # ------------------------------------------------------------------
-    # Core anonymisation
-    # ------------------------------------------------------------------
-
     async def anonymise(self, raw_text: str) -> str:
-        """
-        Anonymise *raw_text* by stripping PII while preserving emotional context.
-
-        Args:
-            raw_text: Raw user thought containing potential PII.
-
-        Returns:
-            Anonymised text with PII replaced by semantic placeholders.
-
-        Raises:
-            OllamaConnectionError: If Ollama cannot be reached.
-            OllamaTimeoutError: If the request exceeds *timeout_seconds*.
-            OllamaResponseError: If Ollama returns an invalid response.
-
-        PRIVACY: This method MUST be called before passing text to NanoGPT or
-        Elasticsearch. The raw_text value is never written anywhere.
-        """
-        client = self._get_client()
-        url = f"{self._base_url}/api/chat"
+        """Strip PII tokens locally via Ollama; never logs or persists raw_text."""
+        base_url = self._explicit_base_url or config.OLLAMA_HOST.rstrip("/")
+        model = self._explicit_model or config.OLLAMA_MODEL
         payload = {
-            "model": self._model,
+            "model": model,
             "messages": [
                 {"role": "system", "content": self._SYSTEM_PROMPT},
                 {"role": "user", "content": f"Anonymize: {raw_text}"},
@@ -153,37 +103,25 @@ class AnonymiserService:
         }
 
         try:
-            response = await client.post(url, json=payload)
-        except httpx.ConnectError as exc:
-            raise OllamaConnectionError(
-                "Could not connect to Ollama. Is it running?"
-            ) from exc
+            response = await self._get_client().post(f"{base_url}/api/chat", json=payload)
         except httpx.TimeoutException as exc:
-            raise OllamaTimeoutError(
-                "Ollama request timed out."
-            ) from exc
+            raise OllamaTimeoutError("Ollama request timed out.") from exc
         except httpx.RequestError as exc:
-            raise OllamaConnectionError(
-                "Network error contacting Ollama."
-            ) from exc
+            raise OllamaConnectionError("Could not connect to Ollama.") from exc
 
         if response.status_code != 200:
-            raise OllamaResponseError(
-                f"Ollama returned HTTP {response.status_code}."
-            )
+            raise OllamaResponseError(f"Ollama returned HTTP {response.status_code}.")
 
         try:
             model_output = response.json()["message"]["content"].strip()
         except Exception as exc:
-            raise OllamaResponseError(
-                "Could not parse Ollama response JSON."
-            ) from exc
+            raise OllamaResponseError("Could not parse Ollama response JSON.") from exc
 
-        return AnonymiserService._apply_replacements(raw_text, model_output)
+        return self._apply_replacements(raw_text, model_output)
 
     @staticmethod
     def _apply_replacements(original: str, model_output: str) -> str:
-        """Only an explicit, valid replacement list can leave this service."""
+        """Apply validated token replacements; reject hallucinated tokens or malformed tags."""
         try:
             items = json.loads(model_output)["replacements"]
             if not isinstance(items, list):
@@ -191,38 +129,38 @@ class AnonymiserService:
             result = original
             for item in items:
                 token, placeholder = item["original"], item["replacement"]
-                if not isinstance(token, str) or not token.strip() or token not in result:
+                if not isinstance(token, str) or not isinstance(placeholder, str):
                     raise ValueError
-                if not re.fullmatch(r"\[[a-zA-Z -]+\]", placeholder) or token == placeholder:
+                if placeholder == "" or token.strip().lower() in _PRONOUNS:
+                    continue
+                if not token.strip() or token not in original:
                     raise ValueError
-                result = result.replace(token, placeholder)
+                if not _PLACEHOLDER_PATTERN.fullmatch(placeholder) or token == placeholder:
+                    raise ValueError
+                if token in result:
+                    if token.isalnum():
+                        result = re.sub(rf"\b{re.escape(token)}\b", placeholder, result)
+                    else:
+                        result = result.replace(token, placeholder)
             return result
         except (KeyError, TypeError, ValueError):
             raise OllamaResponseError("Invalid anonymisation response.") from None
 
 
+_default_service: AnonymiserService | None = None
+
+
 async def anonymize_text(raw_text: str) -> str:
-    """Always run the local model before any downstream processing."""
-    service = AnonymiserService()
-    try:
-        return await service.anonymise(raw_text)
-    finally:
-        await service.close()
+    """Run local Qwen anonymisation using a pooled HTTP client."""
+    global _default_service
+    if _default_service is None:
+        _default_service = AnonymiserService()
+    return await _default_service.anonymise(raw_text)
 
 
-async def validate_anonymization(original: str, anonymized: str) -> bool:
-    """
-    Validate that anonymization preserved semantic content.
-
-    Args:
-        original: Original raw text (for length/structure comparison only).
-        anonymized: Anonymized output text.
-
-    Returns:
-        True if anonymization appears successful, False otherwise.
-
-    Note:
-        This function does NOT store or log the original text. It performs
-        only in-memory validation checks (length ratio, not empty, etc.).
-    """
-    return len(anonymized.strip()) > 0
+async def close_anonymiser() -> None:
+    """Close the shared Ollama HTTP client on application shutdown."""
+    global _default_service
+    if _default_service is not None:
+        await _default_service.close()
+        _default_service = None
