@@ -1,43 +1,57 @@
 # Echo maintainer handoff
 
-**14 December 2026** · [0randa/echo](https://github.com/0randa/echo) · `main`
+**14 December 2026** · [0randa/echo](https://github.com/0randa/echo) · `build/vite-migration` · base `af22813`
 
-## What to preserve
+## Start here
 
-Echo is a small UNIHACK 2026 peer-support demo. The main interaction is tapping the breathing logo, sharing a thought, seeing a count of similar entries and opening a card to read what helped. Keep the pause and animated reveal. Preserve drafts on failure and show local safety resources above higher-risk results.
+[Backend verification](https://github.com/0randa/echo/pull/1) and the [uv migration](https://github.com/0randa/echo/pull/3) are merged. The [Vite branch](https://github.com/0randa/echo/pulls?q=is%3Apr+head%3Abuild%2Fvite-migration) replaces Next.js with a React single-page app. It preserves the current features, FastAPI contracts and encrypted storage format.
 
-The count represents entries, including repeat authors. The app labels demo aggregates. Synthetic seed entries also contribute to search and counts. Use a dedicated development index.
+**Before merging**, check the latest PR checks and review the dependency findings below. Keep this PR focused on Vite. Leave merging and deployment to the maintainer unless expressly requested.
 
-## Where to work
+## Run and review
 
-| Task | Start here |
+Follow the [README](../README.md) for setup and [AGENTS.md](../AGENTS.md) for development conventions. Use fictional data. For local checks, keep NanoGPT pointed at the loopback mock. It always returns a work-stress example.
+
+| Area | Where to look |
 | --- | --- |
-| Run the stack or tests | [README](../README.md) and [Compose](../compose.yaml) |
-| Change the interaction | [Home page](../frontend/src/app/page.tsx) and [Echo components](../frontend/src/components/echo/) |
-| Trace submission, matching and advice | [Architecture](ARCHITECTURE.md) and [shared submission checks](../backend/routers/submissions.py) |
-| Review local data and deletion | [Privacy](PRIVACY.md) and [browser storage](../frontend/src/lib/storage.ts) |
-| Preview demo data | [Seed module](../backend/scripts/seed_elastic.py) |
-| Check project rules | [AGENTS.md](../AGENTS.md). CLAUDE.md imports the same file. |
+| Browser entry and navigation | [main.tsx](../frontend/src/main.tsx) mounts the theme, error boundary and [App.tsx](../frontend/src/App.tsx). Screens still use React state. |
+| API routing | [Vite](../frontend/vite.config.ts) proxies local requests. [Caddy](../frontend/Caddyfile) serves the Docker build and proxies production requests. |
+| Local data | [Storage](../frontend/src/lib/storage.ts) and [encryption](../frontend/src/lib/crypto.ts) keep private records on this device. |
+| Backend | [Architecture](ARCHITECTURE.md) covers Qwen, classification, MiniLM, Elasticsearch and PostgreSQL ownership. [Privacy](PRIVACY.md) covers deletion and failure modes. |
 
-## Repository changes
+From `frontend/` with Node 22.12 or later in the 22.x series, run the checks in order. Free port 3000 first.
 
-- One root Compose file and environment example replace the duplicate setup. The project name stays `infra` to reuse existing resources. PostgreSQL, Ollama and Elasticsearch publish only to the local host.
-- Demo seeding moved to `backend/scripts/`. Previewing the data no longer loads MiniLM. The old fixed-account helper and standalone verification scripts were retired. Maintained backend tests live under `backend/tests/`.
-- Unused UI primitives, unused frontend dependencies, stock assets, old mockups and generated reports were removed. Echo now ships as a responsive web app. The native build workflow and dependencies have been removed.
-- The README, architecture and privacy guides replace the historical pitch, specifications and planning notes. The previous versions remain available in Git.
+```sh
+npm ci
+npm run typecheck
+npm run lint
+npm run build
+npx playwright test
+TEST_BUILD=1 npx playwright test
+```
 
-## Verification at handoff
+### Hosting and existing users
 
-The isolated stack ran PostgreSQL 15, Elasticsearch 8.13, Qwen 3.5 0.8B via Ollama, MiniLM and FastAPI in Docker. Next.js ran locally with Chromium at 375px. The API used a temporary HTTPS certificate. NanoGPT alone was replaced with a deterministic loopback mock.
+- Serve `dist/` over HTTPS on the same scheme, hostname and port as before. Changing origin makes existing browser storage inaccessible. Keep the original site available until users can sign in and verify their history.
+- The public API path defaults to `/api/v1`. Static hosts must proxy it or supply `VITE_API_URL` at build time. Replace any old `NEXT_PUBLIC_API_URL` setting. Keep secrets out of browser variables.
+- The production frontend image listens on port 3000 and forwards API requests to `http://backend:8000` by default. Set `BACKEND_URL` to override the upstream. Terminate TLS at the host and keep request bodies and IPs out of logs.
+- If the rollout fails, restore the previous frontend on the same origin. No database migration or local data reset is required.
 
-- Seeded 48 fictional thoughts and 24 advice entries. One synthetic name was removed by Qwen. This single example cannot establish anonymisation accuracy.
-- Verified registration, login, six initial ranked matches, exclusion of the submitted entry, pagination, verbatim advice and cross-account restrictions.
-- Verified deleting a thought removed its advice. Deleting an account left the shared entry available and removed ownership. Browser reload required sign-in and restored encrypted history.
-- Stopping Ollama returned 503, preserved the draft and made zero classifier requests. A stopped Elasticsearch cluster originally returned false success. After the fix, both a stopped cluster and a write-blocked index returned 503. The browser retained its draft and the healthy API flow passed again after recovery.
-- The backend suite passed 42 tests. See [PR checks](https://github.com/0randa/echo/pull/1/checks) for hosted build and browser results.
+## Verification evidence
 
-## Outstanding risks
+| Check | Result |
+| --- | --- |
+| Vite | Clean offline npm install, strict TypeScript, ESLint, production build and Compose configuration passed. |
+| Chromium | All 22 tests passed separately on the dev server, production preview and Docker image. Tests cover mobile and desktop, local fonts, dark mode, failed drafts, safety resources, advice and encrypted history. API responses were mocked. |
+| Upgrade | Saved a fictional thought in the prior Next.js build, switched to Vite on the same origin and signed in again. History opened and the encrypted record stayed byte-for-byte identical. |
+| Production image | Built with Node 22 and served with Caddy. The health check passed. An independent request through the proxy returned the expected weekly count from a disposable API stub. |
+| Earlier backend checks | 42 pytest tests and Ruff passed after the uv migration. The backend image started with its source mounted, and MiniLM produced a normalised 384-dimensional vector. |
 
-- A redacted history scan found two historical API keys and a JWT secret. The local configuration no longer uses those credentials. Identify the NanoGPT and Elastic account owners and confirm revocation. Replace reused signing secrets on any other installations.
-- Live NanoGPT classification, hosted deployment and production load remain untested. The local mock always selects work stress, so it cannot validate theme accuracy.
-- See [privacy and limitations](PRIVACY.md) before using the app beyond fictional demos.
+The earlier full-stack run used the previous frontend, FastAPI, PostgreSQL, Elasticsearch, Ollama and MiniLM with a mock classifier. It seeded 48 thoughts and 24 advice entries. It verified ranked matches, pagination, ownership, deletion and safe failure during Ollama and Elasticsearch outages. The Vite checks did not repeat that live stack or exercise a hosted deployment.
+
+## Open work
+
+1. **Review dependency advisories.** The Vite build reported 16 development dependency findings, including one critical finding in `cross-spawn` via ESLint. The final image copies only static output and the Caddy configuration. Build tooling still needs review. Run `npm audit` in `frontend/`, review compatible fixes and repeat the build and browser tests.
+2. **Confirm credential revocation.** The local environment no longer uses the historical NanoGPT, Elastic or JWT credentials. Identify the provider account owners and confirm revocation. Replace reused JWT signing secrets elsewhere. Never paste old values into reports.
+3. **Keep the core demo small.** Preserve the breathing logo, animated count, similarity ranking, safety resources, peer advice and encrypted history. Elasticsearch powers similarity, pagination and weekly counts. The original pitch targeted Best Use of Elastic Technology.
+4. **Next proposed feature PR** is retiring Future You letters. Confirm the intended treatment of existing encrypted letters before removing access. Keep reminder removal, onboarding changes and navigation simplification in separate reviews. These features are still present.

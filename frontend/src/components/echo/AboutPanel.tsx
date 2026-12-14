@@ -1,5 +1,3 @@
-"use client";
-
 import { ChevronLeft } from "lucide-react";
 
 import type { AppScreen } from "@/lib/types";

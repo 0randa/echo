@@ -61,7 +61,9 @@ Stop the stack with `docker compose down`. Named volumes retain the data.
 
 Use synthetic data for local HTTP development. Deploy behind HTTPS, keep Ollama and the databases private, and disable request-body and IP logging at the proxy.
 
-For frontend development outside Docker, stop the Compose frontend and run `npm ci` followed by `npm run dev` in `frontend/`. The browser defaults to `http://localhost:8000/api/v1`. Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` to use a different API.
+For frontend development outside Docker, stop the Compose frontend and run `npm ci` followed by `npm run dev` in `frontend/`. Vite serves Echo at `http://localhost:3000` and proxies `/api/v1` to `http://localhost:8000`. Set `BACKEND_URL` in `frontend/.env.local` to change that target. Keep the same browser origin to retain access to encrypted history.
+
+For static hosting, run `npm run build` and serve `frontend/dist/`. Route `/api/v1` to FastAPI or set the public `VITE_API_URL` before building (formerly `NEXT_PUBLIC_API_URL`). Never put secrets in `VITE_*` variables. The frontend Docker image serves the build on port 3000 with Caddy and defaults to `BACKEND_URL=http://backend:8000`. Terminate HTTPS at the host.
 
 ## Backend development
 
@@ -85,7 +87,7 @@ uv run uvicorn main:app --reload --no-access-log
 
 ## Frontend checks
 
-Stop the Compose frontend to free port 3000 for Playwright. Start from the repository root with Node.js 22 installed.
+Stop the Compose frontend to free port 3000 for Playwright. Start from the repository root with Node.js 22.12 or newer in the 22.x series.
 
 ```sh
 cd frontend
@@ -96,5 +98,7 @@ npm run build
 npx playwright install chromium
 npx playwright test
 ```
+
+To test the production bundle after `npm run build`, use `TEST_BUILD=1 npx playwright test`.
 
 The default backend suite uses SQLite and mocked services. Playwright exercises mobile and desktop against mocked API responses.

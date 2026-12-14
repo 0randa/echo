@@ -13,11 +13,12 @@
 # testing
 /coverage
 
-# next.js
+# Old build output
 /.next/
 /out/
 
 # production
+/dist/
 /build
 
 # misc

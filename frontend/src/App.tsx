@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useEffect, useCallback } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -68,11 +66,14 @@ import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
 
+/** Coordinates the signed-in screens and the thought submission flow. */
 export default function EchoApp() {
   const deviceType = useDeviceType();
   const isDesktop = deviceType === "desktop";
 
-  const [screen, setScreen] = useState<AppScreen>("onboarding");
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    hasCompletedOnboarding() ? "auth" : "onboarding"
+  );
   const [inputOpen, setInputOpen] = useState(false);
   const [thoughtText, setThoughtText] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,11 +101,6 @@ export default function EchoApp() {
   const [submitError, setSubmitError] = useState(false);
   const [notice, setNotice] = useState("");
   const [demoPresence, setDemoPresence] = useState(false);
-
-  useEffect(() => {
-    // A saved token cannot unlock the password-derived, memory-only history key.
-    if (hasCompletedOnboarding()) setScreen("auth");
-  }, []);
 
   const recentTheme = thoughtHistory[0]?.theme_category;
   useEffect(() => {

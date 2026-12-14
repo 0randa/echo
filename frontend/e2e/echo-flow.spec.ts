@@ -52,7 +52,8 @@ test.describe("Echo — Full UX Flow", () => {
   });
 
   test("auth leads to home screen with breathing logo", async ({ page }) => {
-    // Mock the login endpoint so this test works without a running backend
+    // The home screen requests weekly counts immediately after login.
+    await page.route("**/api/v1/thoughts/aggregates", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/v1/auth/login", (route) =>
       route.fulfill({
         status: 200,
@@ -71,6 +72,24 @@ test.describe("Echo — Full UX Flow", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await expect(page.getByText("tap to share what's on your mind")).toBeVisible({ timeout: 5000 });
+  });
+
+  test("loads bundled fonts and remembers the theme after reload", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "You're not alone" })).toBeVisible();
+    const loaded = await page.evaluate(async () => {
+      const sans = await document.fonts.load('400 14px "DM Sans"');
+      const serif = await document.fonts.load('400 24px "Fraunces"');
+      return sans.length > 0 && serif.length > 0;
+    });
+    expect(loaded).toBe(true);
+
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
   test("favicon is present", async ({ page }) => {

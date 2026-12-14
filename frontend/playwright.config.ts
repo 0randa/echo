@@ -29,9 +29,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev",
+    command: process.env.TEST_BUILD ? "npm run preview" : "npm run dev",
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && !process.env.TEST_BUILD,
     timeout: 30_000,
   },
 });
