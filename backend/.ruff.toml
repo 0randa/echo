@@ -1,25 +1,9 @@
-# Ruff linting configuration for Echo backend
 target-version = "py311"
 line-length = 100
 
 [lint]
-select = [
-    "E",   # pycodestyle errors
-    "W",   # pycodestyle warnings
-    "F",   # pyflakes
-    "I",   # isort
-    "B",   # flake8-bugbear
-    "C4",  # flake8-comprehensions
-    "UP",  # pyupgrade
-]
-ignore = [
-    "E501",  # line too long (handled by formatter)
-    "B008",  # do not perform function calls in default arguments (FastAPI pattern)
-]
-
-[lint.per-file-ignores]
-"tests/**/*.py" = ["S101"]  # allow assert in tests
-"test_*.py" = ["S101"]
+select = ["E", "W", "F", "I", "B", "C4", "UP"]
+ignore = ["E501", "B008"]
 
 [lint.isort]
-known-first-party = ["services", "models", "routers", "config"]
+known-first-party = ["config", "database", "main", "middleware", "models", "routers", "scripts", "services"]
