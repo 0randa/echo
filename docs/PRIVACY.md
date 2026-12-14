@@ -1,0 +1,22 @@
+# Privacy and limitations
+
+Echo is a peer-support prototype. Use fictional examples for demos and testing. Local anonymisation can miss names and other identifying details even when the model returns valid output.
+
+## Where information goes
+
+| Location | Data and access |
+| --- | --- |
+| Browser | Encrypted original thoughts, bookmarks and Future You letters. The key stays in memory. Sign in again after a reload. Session expiry leaves encrypted records intact. Clearing site data removes them. |
+| Echo and local Ollama | Raw submissions arrive in request bodies and are processed in memory. Failed or malformed anonymisation stops the request. |
+| NanoGPT | Receives anonymised thoughts for rewriting and classification. Advice skips this step. |
+| Elasticsearch | Shared text, vectors and advice without account identifiers. |
+| PostgreSQL | Email, bcrypt password hash and ownership links. Access to both databases could connect an account to a shared entry. |
+
+**Delete shared entries individually before deleting an account** if you want them removed. Account deletion clears ownership links and local data on this device. Shared entries remain searchable. Older entries without ownership links cannot be managed through the account routes.
+
+## Before a wider rollout
+
+- Require HTTPS. Keep databases and Ollama private. Disable IP and request-body logging in proxies, monitoring and application services. Keep submitted values out of validation errors and traces.
+- Rotate any credentials previously committed in example files if they were valid. Check older installations for a seeded demo account. Repository cleanup leaves Git history and existing databases intact.
+- Test missed identifiers and latency with fictional inputs against real services. Exact scoring grows more expensive as a theme grows. Rate limiting operates per process.
+- Test search and indexing failures separately. A search outage may look like zero matches. Failed indexing can leave an entry unavailable to others.

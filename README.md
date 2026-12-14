@@ -4,9 +4,21 @@ Echo helps people find shared experiences around a difficult thought. Built for 
 
 **Share a thought → see how often the theme comes up → read what helped someone else.**
 
+<p>
+  <img src="docs/images/home.png" width="30%" alt="Breathing logo with a prompt to share a thought">
+  <img src="docs/images/matches.png" width="30%" alt="Two matching entries about switching off after work">
+  <img src="docs/images/advice.png" width="30%" alt="Peer advice about writing down tomorrow’s first task">
+</p>
+
+*Mobile walkthrough with fictional entries and sample counts.*
+
 Tap the breathing logo and write a thought. After a short pause, Echo reveals a count and a list of related entries, ordered by similarity. Tap a highlighted card to read the author's advice. The count measures entries in the same theme, so one person may contribute more than once.
 
+Local anonymisation can miss identifying details. Use fictional examples. Delete individual shared entries before deleting your account if you want them removed.
+
 From **Past thoughts**, mark an entry resolved and share what helped. Save a private letter for the next time the theme returns, or bookmark useful advice. Higher-risk themes show support resources on the device.
+
+[Architecture](docs/ARCHITECTURE.md) · [Privacy and limitations](docs/PRIVACY.md)
 
 ## Run locally
 
@@ -19,43 +31,29 @@ cp -n .env.example .env
 Set `NANOGPT_API_KEY` and a unique `JWT_SECRET` in `.env`. For local Compose, use `ELASTIC_HOST=http://elasticsearch:9200` and leave the Elastic Cloud ID and API key empty.
 
 ```sh
-docker compose -f infra/docker-compose.yml up -d
-docker compose -f infra/docker-compose.yml ps
-docker compose -f infra/docker-compose.yml exec ollama ollama list
+docker compose up -d
+docker compose ps
+docker compose exec ollama ollama list
 ```
 
 Wait for `qwen3.5:0.8b` to finish downloading. Open [Echo](http://localhost:3000), create an account and try a fictional example. [API documentation](http://localhost:8000/docs) is available locally.
 
-To demonstrate matching on an empty **development** index, optionally run the following command. Seeded entries are synthetic and contribute to counts.
+To try matching on an empty **development** index, preview the synthetic data with the first command. The second imports 48 thoughts and 24 pieces of advice. Seeded thoughts count towards matches.
 
 ```sh
-docker compose -f infra/docker-compose.yml exec backend python seed_elastic.py
+docker compose exec backend python -m scripts.seed_elastic --dry-run
+docker compose exec backend python -m scripts.seed_elastic
 ```
 
-Use synthetic data for local HTTP development. Deploy behind HTTPS, keep Ollama and the databases private, and disable request-body and IP logging at the proxy. The [Android workflow](frontend/README.md) needs an HTTPS API URL ending in `/api/v1`.
+Stop the stack with `docker compose down`. Named volumes retain the data.
 
-## How it works
+Use synthetic data for local HTTP development. Deploy behind HTTPS, keep Ollama and the databases private, and disable request-body and IP logging at the proxy.
 
-| Stage | Responsibility |
-| --- | --- |
-| Next.js and React | Breathing animation, count reveal, paginated cards and encrypted local history |
-| FastAPI and local Ollama | Process identifying details before sharing text. Invalid model output stops the request |
-| NanoGPT | Rewrite the processed thought and classify its theme. Peer advice skips rewriting |
-| Elasticsearch | Rank same-theme entries by cosine similarity to a local MiniLM embedding, exclude the submitted message and paginate with `search_after` |
-| PostgreSQL | Store accounts and ownership links for deleting thoughts and sharing advice |
-
-Weekly aggregates drive the breathing animation. The home screen labels demo aggregates when the index has no weekly data. Failed submissions leave the draft open for retry.
-
-### Privacy and limits
-
-- The browser sends the submission to Echo for processing. Original text is saved only in encrypted browser history. A reload requires signing in again to derive the key. Clearing site data removes local history, letters and bookmarks.
-- The local model can miss identifying details. Leave out personal information. Echo is a prototype for peer support.
-- Search documents omit account IDs. The account database links accounts to message IDs and themes. Access to both stores could connect a person to a shared entry.
-- Delete individual entries before deleting an account to remove shared content. Account deletion clears ownership links and local data on this device. Previously shared entries remain in the index.
+For frontend development outside Docker, stop the Compose frontend and run `npm ci` followed by `npm run dev` in `frontend/`. The browser defaults to `http://localhost:8000/api/v1`. Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` to use a different API.
 
 ## Checks
 
-Run from the repository root with Python 3.11, the [backend dependencies](backend/requirements.txt) and Node.js 22 installed.
+Stop the Compose frontend to free port 3000 for Playwright. Run from the repository root with Python 3.11, the [backend dependencies](backend/requirements.txt) and Node.js 22 installed.
 
 ```sh
 PYTHONPATH=backend python -m pytest backend/tests
@@ -69,4 +67,4 @@ npx playwright install chromium
 npx playwright test
 ```
 
-The default backend suite uses SQLite and mocked services. Playwright exercises mobile and desktop against mocked API responses. See the [review](docs/REVIEW.md) for the changes and remaining risks. The original hackathon specifications and pitch in `docs/` describe the broader prototype.
+The default backend suite uses SQLite and mocked services. Playwright exercises mobile and desktop against mocked API responses.
