@@ -1,24 +1,10 @@
-"""
-Thoughts router: POST /thoughts, GET /thoughts/similar, GET /thoughts/aggregates
-
-PRIVACY CRITICAL:
-- Raw thought text in POST body is anonymized IMMEDIATELY
-- NEVER logged, NEVER persisted to disk
-- Only anonymized + humanized output reaches Elasticsearch
-"""
+"""Thought pipeline routes: submit, paginate matches, weekly aggregates, and delete."""
 
 import asyncio
 import json
 import uuid
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Query,
-    Request,
-    Response,
-)
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import config
@@ -27,21 +13,32 @@ from middleware.rate_limit import make_rate_limit_dependency
 from models.thought import (
     PaginatedThoughts,
     ThemeAggregateResponse,
-    ThemeCountResponse,
     ThoughtSubmitRequest,
     ThoughtSubmitResult,
 )
 from routers.submissions import anonymise_submission, require_owner
 from services import ai, elastic, embeddings
 from services import auth as auth_service
-from services.ai import ClaudeRateLimitError
+from services.ai import NanoGPTRateLimitError
 
 router = APIRouter(prefix="/thoughts", tags=["thoughts"])
-
 
 thoughts_rate_limit = make_rate_limit_dependency(
     config.RATE_LIMIT_THOUGHTS_PER_HOUR, 3600, "thoughts", by_account=True
 )
+
+_DEMO_AGGREGATES: list[dict] = [
+    {"theme": "work_stress", "count": 847, "resolution_count": 186, "resolution_rate": 22},
+    {"theme": "general_anxiety", "count": 634, "resolution_count": 120, "resolution_rate": 19},
+    {"theme": "loneliness", "count": 521, "resolution_count": 99, "resolution_rate": 19},
+    {"theme": "relationship_conflict", "count": 478, "resolution_count": 101, "resolution_rate": 21},
+    {"theme": "low_self_esteem", "count": 392, "resolution_count": 94, "resolution_rate": 24},
+    {"theme": "grief", "count": 287, "resolution_count": 49, "resolution_rate": 17},
+    {"theme": "family_tension", "count": 253, "resolution_count": 56, "resolution_rate": 22},
+    {"theme": "burnout", "count": 219, "resolution_count": 39, "resolution_rate": 18},
+    {"theme": "self_doubt", "count": 184, "resolution_count": 35, "resolution_rate": 19},
+    {"theme": "social_anxiety", "count": 161, "resolution_count": 37, "resolution_rate": 23},
+]
 
 
 @router.post("", response_model=ThoughtSubmitResult)
@@ -51,26 +48,14 @@ async def submit_thought(
     _: None = Depends(thoughts_rate_limit),
     db: AsyncSession = Depends(get_async_db),
 ):
-    """
-    Submit a new thought for anonymization, humanization, and matching.
+    """Run the 3-stage pipeline: local Qwen anonymiser -> NanoGPT rewrite/theme -> MiniLM + Elastic."""
+    # Stage 1: Strip PII locally via Ollama; discard raw request.text immediately after.
+    anonymised_text = await anonymise_submission(request.text)
 
-    Flow:
-    1. Receive raw thought text (NEVER persisted)
-    2. Anonymize with local Qwen (strip PII, preserve emotion)
-    3. Humanize with NanoGPT (anonymized text only)
-    4. Index in Elasticsearch with semantic embedding
-    5. Find similar thoughts
-    6. Return theme, match count, and first page of results
-
-    PRIVACY: text is discarded after anonymization. Only anonymized
-    + humanized text is stored.
-    """
-    anonymized_text = await anonymise_submission(request.text)
-
-    # Step 2+3: Humanize AND classify in a single API call (saves one round-trip)
+    # Stage 2: Rewrite placeholders into natural prose and classify theme in one call.
     try:
-        humanised_text, theme_category = await ai.humanize_and_classify(anonymized_text)
-    except ClaudeRateLimitError as err:
+        humanised_text, theme_category = await ai.humanize_and_classify(anonymised_text)
+    except NanoGPTRateLimitError as err:
         raise HTTPException(
             status_code=429,
             detail="Service is temporarily busy. Please try again in a moment.",
@@ -81,44 +66,46 @@ async def submit_thought(
             detail="Humanization service failed. Please try again later.",
         ) from err
 
-    # Step 4: Generate unique message ID and embed humanised text
+    # Stage 3: Embed locally on CPU and record PostgreSQL ownership link (never stored in Elastic).
     message_id = str(uuid.uuid4())
     sentiment_vector = await embeddings.embed(humanised_text)
 
-    # Authenticated submissions need an owner for deletion and advice.
     authorization = http_request.headers.get("Authorization", "")
     if authorization:
         account_id = auth_service.decode_access_token(authorization.removeprefix("Bearer "))
         if not account_id:
             raise HTTPException(status_code=401, detail="Invalid or expired token.")
-        db.add(MessageTheme(
-            id=str(uuid.uuid4()), account_id=account_id,
-            message_id=message_id, theme_category=theme_category,
-        ))
+        db.add(
+            MessageTheme(
+                id=str(uuid.uuid4()),
+                account_id=account_id,
+                message_id=message_id,
+                theme_category=theme_category,
+            )
+        )
         try:
             await db.commit()
         except Exception as exc:
             await db.rollback()
             raise HTTPException(status_code=503, detail="Could not record submission.") from exc
 
-    # Step 5b+6: Index and search in parallel — both need the same vector
-    index_coro = elastic.index_thought(
-        message_id=message_id,
-        humanised_text=humanised_text,
-        theme_category=theme_category,
-        sentiment_vector=sentiment_vector,
-    )
-    search_coro = elastic.search_similar_thoughts(
-        theme_category=theme_category,
-        sentiment_vector=sentiment_vector,
-        limit=20,
-        exclude_message_id=message_id,
-    )
+    # Index the new entry and search existing entries in the same theme concurrently.
     _, search_outcome = await asyncio.gather(
-        index_coro, search_coro, return_exceptions=True
+        elastic.index_thought(
+            message_id=message_id,
+            humanised_text=humanised_text,
+            theme_category=theme_category,
+            sentiment_vector=sentiment_vector,
+        ),
+        elastic.search_similar_thoughts(
+            theme_category=theme_category,
+            sentiment_vector=sentiment_vector,
+            limit=20,
+            exclude_message_id=message_id,
+        ),
+        return_exceptions=True,
     )
 
-    # Indexing failure is non-fatal — search result is what matters
     search_result = (
         search_outcome
         if not isinstance(search_outcome, Exception)
@@ -127,7 +114,7 @@ async def submit_thought(
 
     return ThoughtSubmitResult(
         message_id=message_id,
-        anonymised_text=anonymized_text,
+        anonymised_text=anonymised_text,
         theme_category=theme_category,
         match_count=search_result["total"],
         similar_thoughts=search_result["thoughts"],
@@ -135,53 +122,18 @@ async def submit_thought(
     )
 
 
-@router.delete("/{message_id}")
-async def delete_thought(
-    message_id: str,
-    http_request: Request,
-    db: AsyncSession = Depends(get_async_db),
-):
-    """Only the account linked at submission may delete a shared thought."""
-    link = await require_owner(http_request, db, message_id)
-    if not await elastic.delete_thought(message_id):
-        await db.rollback()
-        raise HTTPException(status_code=503, detail="Could not delete thought.")
-    await db.delete(link)
-    await db.commit()
-    return {"deleted": True}
-
-
-@router.get("/count", response_model=ThemeCountResponse)
-async def get_thought_count(
-    theme: str = Query(..., description="Theme category to count thoughts for"),
-    response: Response = None,
-):
-    """All-time statistics for clients using the original aggregate API."""
-    response.headers["Cache-Control"] = "no-store"
-    return {"theme": theme, **await elastic.get_total_theme_resolution_stats(theme)}
-
-
 @router.get("/similar", response_model=PaginatedThoughts)
 async def get_similar_thoughts(
-    message_id: str = Query(..., description="Message ID to find similar thoughts for"),
-    size: int = Query(20, ge=1, le=100, description="Number of results per page"),
-    search_after: str | None = Query(
-        None, description="Elasticsearch search_after cursor (JSON array)"
-    ),
+    message_id: str = Query(..., description="Submitted message ID"),
+    size: int = Query(20, ge=1, le=100, description="Page size"),
+    search_after: str | None = Query(None, description="JSON search_after cursor"),
 ):
-    """
-    Get paginated similar thoughts for infinite scroll.
-
-    Uses Elasticsearch search_after for efficient deep pagination.
-
-    PRIVACY: Returns only anonymized/humanized thoughts with no user linkage.
-    """
     parsed_cursor: list | None = None
     if search_after is not None:
         try:
             parsed_cursor = json.loads(search_after)
             if not isinstance(parsed_cursor, list):
-                raise ValueError("search_after must be a JSON array")
+                raise ValueError
         except (json.JSONDecodeError, ValueError) as err:
             raise HTTPException(
                 status_code=422,
@@ -194,10 +146,7 @@ async def get_similar_thoughts(
         thought_doc = None
 
     if thought_doc is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Thought not found.",
-        )
+        raise HTTPException(status_code=404, detail="Thought not found.")
 
     try:
         search_result = await elastic.search_similar_thoughts(
@@ -213,32 +162,9 @@ async def get_similar_thoughts(
     return PaginatedThoughts(**search_result)
 
 
-_DEMO_AGGREGATES: list[dict] = [
-    {"theme": "work_stress", "count": 847, "resolution_count": 186, "resolution_rate": 22},
-    {"theme": "anxiety", "count": 634, "resolution_count": 120, "resolution_rate": 19},
-    {"theme": "loneliness", "count": 521, "resolution_count": 99, "resolution_rate": 19},
-    {"theme": "relationship_conflict", "count": 478, "resolution_count": 101, "resolution_rate": 21},
-    {"theme": "self_worth", "count": 392, "resolution_count": 94, "resolution_rate": 24},
-    {"theme": "grief", "count": 287, "resolution_count": 49, "resolution_rate": 17},
-    {"theme": "family_pressure", "count": 253, "resolution_count": 56, "resolution_rate": 22},
-    {"theme": "burnout", "count": 219, "resolution_count": 39, "resolution_rate": 18},
-    {"theme": "fear_of_failure", "count": 184, "resolution_count": 35, "resolution_rate": 19},
-    {"theme": "social_anxiety", "count": 161, "resolution_count": 37, "resolution_rate": 23},
-]
-
-
 @router.get("/aggregates", response_model=list[ThemeAggregateResponse])
 async def get_theme_aggregates(response: Response):
-    """
-    Get weekly aggregate counts per theme for "Breathing With Others" feature.
-
-    Returns anonymous aggregate items like
-    [{"theme": "work_stress", "count": 127, "resolution_count": 31,
-      "resolution_rate": 24}, ...].
-    Falls back to demo data if Elasticsearch is unavailable or returns no results.
-
-    PRIVACY: Aggregate counts only, no user IDs, no individual tracking.
-    """
+    """Anonymous weekly theme counts for breathing intensity; labels demo fallback via X-Echo-Demo."""
     response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
     aggregates = await elastic.get_aggregates()
     if not aggregates:
@@ -247,33 +173,17 @@ async def get_theme_aggregates(response: Response):
     return aggregates
 
 
-_DEMO_AGGREGATES_MONTHLY: list[dict] = [
-    {"theme": "work_stress", "count": 2847, "resolution_count": 586, "resolution_rate": 21},
-    {"theme": "anxiety", "count": 2134, "resolution_count": 420, "resolution_rate": 20},
-    {"theme": "loneliness", "count": 1721, "resolution_count": 399, "resolution_rate": 23},
-    {"theme": "relationship_conflict", "count": 1678, "resolution_count": 401, "resolution_rate": 24},
-    {"theme": "self_worth", "count": 1592, "resolution_count": 394, "resolution_rate": 25},
-    {"theme": "grief", "count": 987, "resolution_count": 149, "resolution_rate": 15},
-    {"theme": "family_pressure", "count": 853, "resolution_count": 156, "resolution_rate": 18},
-    {"theme": "burnout", "count": 819, "resolution_count": 139, "resolution_rate": 17},
-    {"theme": "fear_of_failure", "count": 684, "resolution_count": 135, "resolution_rate": 20},
-    {"theme": "social_anxiety", "count": 561, "resolution_count": 137, "resolution_rate": 24},
-]
-
-
-@router.get("/aggregates/monthly", response_model=list[ThemeAggregateResponse])
-async def get_theme_aggregates_monthly(response: Response):
-    """
-    Get aggregate counts per theme across the last 4 weeks.
-
-    Used for "Community trends" — shows which themes are most shared.
-    Falls back to demo data if Elasticsearch is unavailable or returns no results.
-
-    PRIVACY: Aggregate counts only, no user IDs, no individual tracking.
-    """
-    response.headers["Cache-Control"] = "public, max-age=1800, stale-while-revalidate=3600"
-    aggregates = await elastic.get_aggregates_monthly()
-    if not aggregates:
-        response.headers["X-Echo-Demo"] = "true"
-        return _DEMO_AGGREGATES_MONTHLY
-    return aggregates
+@router.delete("/{message_id}")
+async def delete_thought(
+    message_id: str,
+    http_request: Request,
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Verify PostgreSQL ownership before deleting the corresponding Elasticsearch entry."""
+    link = await require_owner(http_request, db, message_id)
+    if not await elastic.delete_thought(message_id):
+        await db.rollback()
+        raise HTTPException(status_code=503, detail="Could not delete thought.")
+    await db.delete(link)
+    await db.commit()
+    return {"deleted": True}

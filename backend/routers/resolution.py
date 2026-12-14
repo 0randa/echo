@@ -1,14 +1,4 @@
-"""
-Resolution router: POST /resolution, GET /resolution/{message_id}
-
-Handles "what helped" advice flow when users resolve issues.
-
-PRIVACY CRITICAL:
-- Resolution text goes through Qwen3.5-0.8B anonymiser (same as thoughts)
-- Stored verbatim after anonymization (NEVER paraphrased by AI)
-- Misconstrued mental health advice is a real harm — we show verbatim only
-"""
-
+"""'What helped' peer advice routes: local anonymisation only, stored and shown verbatim."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,31 +19,19 @@ resolution_rate_limit = make_rate_limit_dependency(
 
 @router.post("", response_model=ResolutionSubmitResponse)
 async def submit_resolution(
-    submission: ResolutionSubmit, request: Request,
-    _: None = Depends(resolution_rate_limit), db: AsyncSession = Depends(get_async_db),
+    submission: ResolutionSubmit,
+    request: Request,
+    _: None = Depends(resolution_rate_limit),
+    db: AsyncSession = Depends(get_async_db),
 ):
-    """
-    Submit "what helped" advice for a resolved thought.
-
-    Flow:
-    1. Receive resolution_text (may contain PII)
-    2. Anonymize with local Qwen (strip PII, preserve specificity)
-    3. Store verbatim in Elasticsearch linked to message_id
-    4. Return confirmation with the message ID
-
-    PRIVACY: Raw resolution_text is anonymized immediately and never persisted.
-    Anonymized version is stored verbatim and shown verbatim (NOT paraphrased).
-    """
-    anonymized_text = await anonymise_submission(submission.resolution_text)
+    """Anonymise advice locally, verify ownership, and store verbatim (skipping NanoGPT)."""
+    anonymised_text = await anonymise_submission(submission.resolution_text)
     await require_owner(request, db, submission.message_id)
 
-    # Step 2: Store anonymized resolution text in Elasticsearch
-    stored = await elastic.store_resolution(
+    if not await elastic.store_resolution(
         message_id=submission.message_id,
-        resolution_text=anonymized_text,
-    )
-
-    if not stored:
+        resolution_text=anonymised_text,
+    ):
         raise HTTPException(
             status_code=502,
             detail="Failed to store resolution. Please try again later.",
@@ -64,21 +42,9 @@ async def submit_resolution(
 
 @router.get("/{message_id}", response_model=ResolutionResponse)
 async def get_resolution(message_id: str):
-    """
-    Retrieve "what helped" advice for a specific thought.
-
-    Returns anonymized resolution text verbatim, or 404 if no resolution exists.
-
-    PRIVACY: Returns only anonymized resolution text, no user identifiers.
-    """
     resolution = await elastic.get_resolution(message_id)
-
     if resolution is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"No resolution found for thought {message_id}.",
-        )
-
+        raise HTTPException(status_code=404, detail="Resolution not found.")
     return {
         "message_id": resolution["message_id"],
         "resolution_text": resolution["anonymised_text"],
