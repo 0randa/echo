@@ -107,8 +107,8 @@ Follow the README for service configuration. Free port 3000 before running Playw
 
 ## Git
 
-- Use one `codex/<short-description>` branch per feature from the latest `main`. Open a draft PR
-  for review. Never push directly to `main`.
+- Branch from the latest `main`. Use `<type>/<short-description>`, such as `build/uv-migration`
+  or `fix/search-timeout`. Use one draft PR per feature. Never push directly to `main`.
 - Stage one logical change at a time. Aim for 100–200 lines of source per commit. Keep generated
   lockfiles intact and put oversized file deletions in separate commits.
 - Use the configured Git author and short messages such as `fix: preserve drafts on search failure`.
