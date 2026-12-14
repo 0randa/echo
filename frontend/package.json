@@ -7,21 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint src/",
-    "typecheck": "tsc --noEmit",
-    "build:mobile": "cross-env NEXT_OUTPUT=export next build",
-    "cap:setup": "npx cap add android && node scripts/setup-android.js && npm run gen:icon && npx @capacitor/assets generate --android",
-    "cap:sync": "npx cap sync android",
-    "cap:open": "npx cap open android",
-    "gen:icon": "node scripts/generate-icon.js",
-    "build:apk": "npm run build:mobile && npm run cap:sync && node scripts/setup-android.js --build"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@capacitor/android": "^8.2.0",
-    "@capacitor/app": "^8.0.1",
-    "@capacitor/cli": "^8.2.0",
-    "@capacitor/core": "^8.2.0",
-    "@capacitor/haptics": "^8.0.1",
-    "@capacitor/status-bar": "^8.0.1",
     "framer-motion": "^12.35.0",
     "lucide-react": "^0.577.0",
     "next": "16.1.6",
@@ -29,16 +17,13 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
-    "@capacitor/assets": "^3.0.5",
     "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19",
-    "cross-env": "^10.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
-    "sharp": "^0.34.5",
     "tailwindcss": "^4",
     "typescript": "5.9.3"
   }
