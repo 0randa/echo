@@ -21,6 +21,7 @@ from services.anonymiser import (
     OllamaConnectionError,
     OllamaResponseError,
     OllamaTimeoutError,
+    anonymize_text,
 )
 from tests.conftest import SAMPLE_VECTOR
 
@@ -92,6 +93,47 @@ class TestStage1Anonymiser:
         mock_http.post.return_value = bad_resp
         with pytest.raises(OllamaResponseError):
             await svc.anonymise("Fictional draft")
+
+
+class TestAnonymiserPatternBackstop:
+    @staticmethod
+    async def _anonymize_with_model_output(text: str, replacements: list[dict]) -> str:
+        """Run anonymize_text with Ollama mocked to return the given replacements."""
+        content = json.dumps({"replacements": replacements})
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"message": {"content": content}}
+        mock_http = AsyncMock()
+        mock_http.is_closed = False
+        mock_http.post.return_value = response
+        service = AnonymiserService(ollama_base_url="http://localhost:11434", model_name="test")
+        service._client = mock_http
+        with patch("services.anonymiser._default_service", service):
+            return await anonymize_text(text)
+
+    @pytest.mark.asyncio
+    async def test_masks_email_url_and_phone_when_model_returns_nothing(self):
+        raw = (
+            "Write to sam.fiction@example.com or see https://example.com/me?x=1 and www.example.org. "
+            "Call 0412 345 678, +61 412 345 678 or (02) 9123 4567."
+        )
+        result = await self._anonymize_with_model_output(raw, [])
+        assert result == (
+            "Write to [email] or see [link] and [link]. "
+            "Call [phone], [phone] or [phone]."
+        )
+
+    @pytest.mark.asyncio
+    async def test_leaves_ordinary_numbers_unchanged(self):
+        raw = "I have felt this for 10 years since 2016, about 3 times a week, at 100% effort."
+        assert await self._anonymize_with_model_output(raw, []) == raw
+
+    @pytest.mark.asyncio
+    async def test_model_replacements_still_apply_with_backstop(self):
+        raw = "Casey said to email casey@example.com."
+        result = await self._anonymize_with_model_output(
+            raw, [{"original": "Casey", "replacement": "[person]"}]
+        )
+        assert result == "[person] said to email [email]."
 
 
 class TestStage2NanoGPT:

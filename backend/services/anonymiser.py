@@ -15,6 +15,14 @@ import httpx
 from config import config
 
 _PLACEHOLDER_PATTERN = re.compile(r"\[[a-zA-Z -]+\]")
+# Deterministic backstop patterns, applied after the model (see _mask_patterns).
+_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Ends on a non-punctuation character so a trailing "." or ")" stays in the sentence.
+_URL_PATTERN = re.compile(r"(?:https?://|www\.)\S*[^\s.,;:!?)\]'\"]", re.IGNORECASE)
+# Digits with optional leading +, spaces, hyphens, dots and parentheses between them.
+# The match is only masked when it holds at least _MIN_PHONE_DIGITS digits.
+_PHONE_PATTERN = re.compile(r"\+?\(?\d[\d ().-]*\d")
+_MIN_PHONE_DIGITS = 8
 _PRONOUNS = frozenset({"i", "me", "my", "mine", "myself", "you", "your", "we", "us", "our"})
 
 
@@ -147,15 +155,36 @@ class AnonymiserService:
             raise OllamaResponseError("Invalid anonymisation response.") from None
 
 
+def _mask_phone(match: re.Match[str]) -> str:
+    """Replace a digit run with [phone] only when it has enough digits to be a phone number."""
+    digits = sum(char.isdigit() for char in match.group())
+    return "[phone]" if digits >= _MIN_PHONE_DIGITS else match.group()
+
+
+def _mask_patterns(text: str) -> str:
+    """Mask emails, URLs and phone numbers the model may have missed.
+
+    Emails and URLs go first so their digits are never read as phone numbers.
+    """
+    text = _EMAIL_PATTERN.sub("[email]", text)
+    text = _URL_PATTERN.sub("[link]", text)
+    return _PHONE_PATTERN.sub(_mask_phone, text)
+
+
 _default_service: AnonymiserService | None = None
 
 
 async def anonymize_text(raw_text: str) -> str:
-    """Run local Qwen anonymisation using a pooled HTTP client."""
+    """Run local Qwen anonymisation, then mask emails, URLs and phones with patterns.
+
+    The pattern pass is a deterministic backstop: the 0.8B model can return no
+    replacements, and anything it misses would otherwise reach NanoGPT and Elasticsearch.
+    Model failures still raise AnonymiserError; nothing is returned unmasked.
+    """
     global _default_service
     if _default_service is None:
         _default_service = AnonymiserService()
-    return await _default_service.anonymise(raw_text)
+    return _mask_patterns(await _default_service.anonymise(raw_text))
 
 
 async def close_anonymiser() -> None:

@@ -4,7 +4,7 @@
 
 ## From a thought to a card
 
-1. The browser posts the thought through [the API client](../frontend/src/lib/api.ts). The [thought router](../backend/routers/thoughts.py) uses [shared submission checks](../backend/routers/submissions.py) to run local Qwen via Ollama. Invalid model output stops processing.
+1. The browser posts the thought through [the API client](../frontend/src/lib/api.ts). The [thought router](../backend/routers/thoughts.py) uses [shared submission checks](../backend/routers/submissions.py) to run local Qwen via Ollama. Invalid model output stops processing. A pattern pass then masks emails, URLs and phone numbers the model missed.
 2. [NanoGPT](../backend/services/ai.py) rewrites the anonymised thought and assigns a theme. [MiniLM](../backend/services/embeddings.py) embeds the result locally.
 3. [Elasticsearch](../backend/services/elastic.py) ranks entries with vectors in that theme by cosine similarity, excludes the submitted message and paginates with `search_after`. The count measures entries. One author can contribute several.
 4. [PostgreSQL](../backend/database.py) links accounts to message IDs and themes. Echo checks ownership before deleting an entry or attaching advice.
