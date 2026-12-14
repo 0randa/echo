@@ -1,4 +1,4 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+export const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/v1";
 
 export const MAX_THOUGHT_LENGTH = 280;
 export const MAX_RESOLUTION_LENGTH = 500;
