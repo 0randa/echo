@@ -1,6 +1,6 @@
 # How Echo finds a match
 
-[The home page](../frontend/src/app/page.tsx) coordinates the breathing logo, editor, processing pause and count reveal. Weekly theme counts drive the animation. When the app uses demo aggregates it labels them. A failed submission keeps the draft available for retry.
+[The home page](../frontend/src/App.tsx) coordinates the breathing logo, editor, processing pause and count reveal. Weekly theme counts drive the animation. When the app uses demo aggregates it labels them. A failed submission keeps the draft available for retry.
 
 ## From a thought to a card
 

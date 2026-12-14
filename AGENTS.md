@@ -65,7 +65,7 @@ A straightforward working solution is enough. Optimise when there's a measured p
 
 ## Architecture and conventions
 
-- Use strict TypeScript, Next.js App Router and Tailwind. Design for 375px first.
+- Use strict TypeScript, React with Vite and Tailwind. Design for 375px first.
 - Keep UI primitives in `frontend/src/components/ui/` and Echo components in `frontend/src/components/echo/`.
 - Route backend calls through `frontend/src/lib/api.ts` and all raw text persistence through
   `frontend/src/lib/storage.ts`. Use `frontend/src/lib/crypto.ts` for encryption.
