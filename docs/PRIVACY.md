@@ -6,7 +6,7 @@ Echo is a peer-support prototype. Use fictional examples for demos and testing. 
 
 | Location | Data and access |
 | --- | --- |
-| Browser | Encrypted original thoughts, bookmarks and Future You letters. The key stays in memory. Sign in again after a reload. Session expiry leaves encrypted records intact. Clearing site data removes them. |
+| Browser | Encrypted original thoughts, bookmarks and Future You letters saved earlier (new letters can no longer be written). The key stays in memory. Sign in again after a reload. Session expiry leaves encrypted records intact. Clearing site data removes them. |
 | Echo and local Ollama | Raw submissions arrive in request bodies and are processed in memory. Failed or malformed anonymisation stops the request. After the model, fixed patterns mask emails, URLs and phone numbers it missed. |
 | NanoGPT | Receives anonymised thoughts for rewriting and classification. Advice skips this step. |
 | Elasticsearch | Shared text, vectors and advice without account identifiers. Thoughts store only the ISO week. Advice stores the submission date. |

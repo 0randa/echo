@@ -16,7 +16,7 @@ Tap the breathing logo and write a thought. After a short pause, Echo reveals a 
 
 Local anonymisation can miss identifying details. Use fictional examples. Delete individual shared entries before deleting your account if you want them removed.
 
-From **Past thoughts**, mark an entry resolved and share what helped. Save a private letter for the next time the theme returns, or bookmark useful advice. Higher-risk themes show support resources on the device.
+From **Past thoughts**, mark an entry resolved and share what helped. Bookmark useful advice. Letters saved earlier stay readable on the device, but new letters can no longer be written. Higher-risk themes show support resources on the device.
 
 [Architecture](docs/ARCHITECTURE.md) · [Privacy and limitations](docs/PRIVACY.md)
 

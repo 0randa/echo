@@ -14,4 +14,4 @@
 
 In **Past thoughts**, authors can share what helped. The [advice router](../backend/routers/resolution.py) runs local anonymisation and preserves the resulting wording. It skips NanoGPT.
 
-[Storage](../frontend/src/lib/storage.ts) and [encryption](../frontend/src/lib/crypto.ts) keep original thoughts, saved advice and private letters on the device. When a theme returns, the browser can show related bookmarks and letters. See [privacy and limitations](PRIVACY.md) for deletion behaviour and failure modes.
+[Storage](../frontend/src/lib/storage.ts) and [encryption](../frontend/src/lib/crypto.ts) keep original thoughts, saved advice and private letters on the device. New letters can no longer be written; earlier ones stay readable. When a theme returns, the browser can show related bookmarks and letters. See [privacy and limitations](PRIVACY.md) for deletion behaviour and failure modes.
