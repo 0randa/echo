@@ -21,7 +21,6 @@ import {
   clearAllData,
   hasCompletedOnboarding,
   markOnboardingComplete,
-  saveFutureLetter,
   getFutureLettersForTheme,
   saveAnchor,
   getSavedAnchorsForTheme,
@@ -317,14 +316,6 @@ export default function EchoApp() {
     [refreshHistory]
   );
 
-  const handleSaveFutureLetter = useCallback(
-    async (messageId: string, themeCategory: string, text: string) => {
-      await saveFutureLetter(messageId, themeCategory, text);
-      refreshHistory();
-    },
-    [refreshHistory]
-  );
-
   async function handleDeleteAccount() {
     try {
       await deleteAccount();
@@ -480,7 +471,6 @@ export default function EchoApp() {
                 thoughts={thoughtHistory}
                 onBack={handleBackToHome}
                 onResolve={handleResolve}
-                onSaveFutureLetter={handleSaveFutureLetter}
                 onDelete={handleDeleteThought}
               />
             )}

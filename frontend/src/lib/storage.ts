@@ -196,21 +196,10 @@ export function markOnboardingComplete(): void {
 
 /* ── Future You letters ── */
 
-export async function saveFutureLetter(
-  messageId: string,
-  themeCategory: string,
-  letterText: string
-): Promise<void> {
-  const letters = await readFutureLetters();
-  letters.unshift({
-    message_id: messageId,
-    theme_category: themeCategory,
-    letter_text: letterText,
-    timestamp: Date.now(),
-  });
-  await writeList(FUTURE_LETTERS_KEY, letters);
-}
-
+/**
+ * Letters can no longer be written. Reads letters saved earlier on this device so they
+ * can resurface when the theme returns. Never writes the letters back.
+ */
 export async function getFutureLettersForTheme(themeCategory: string): Promise<FutureLetter[]> {
   return (await readFutureLetters()).filter((letter) => letter.theme_category === themeCategory);
 }
