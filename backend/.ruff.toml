@@ -1,9 +1,0 @@
-target-version = "py311"
-line-length = 100
-
-[lint]
-select = ["E", "W", "F", "I", "B", "C4", "UP"]
-ignore = ["E501", "B008"]
-
-[lint.isort]
-known-first-party = ["config", "database", "main", "middleware", "models", "routers", "scripts", "services"]
