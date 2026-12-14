@@ -1,27 +1,14 @@
-"""
-Elasticsearch service for thought storage and retrieval.
-
-Manages two indices:
-- echo-thoughts: Anonymized/humanized thoughts with theme vectors
-- echo-resolutions: "What helped" advice linked to message_ids
+"""Stage 3b: Elasticsearch storage, exact-theme cosine search, and verbatim resolutions.
 
 PRIVACY ARCHITECTURE:
-Elasticsearch documents contain ONLY:
-- message_id (UUID, no user linkage)
-- humanised_text (post-anonymization, post-Claude)
-- theme_category (string)
-- sentiment_vector (embeddings for semantic search)
-- timestamp_week (week bucket, not exact timestamp)
-- has_resolution (boolean)
-
-NO raw thoughts. NO account_id. NO IP addresses. NO device info.
-
-Even if Elasticsearch is breached, attacker gets anonymous humanized thoughts
-with no way to link them to users.
+- echo-thoughts stores only message_id, humanised_text, theme_category, sentiment_vector,
+  timestamp_week (ISO week bucket), and has_resolution.
+- echo-resolutions stores only message_id, anonymised_text, and submitted_at (ISO date).
+- Zero user IDs, email addresses, raw thoughts, or IP addresses ever enter Elasticsearch.
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from elasticsearch import AsyncElasticsearch, NotFoundError, TransportError
@@ -30,22 +17,9 @@ from config import config
 
 logger = logging.getLogger("echo")
 
-# Global Elasticsearch client (initialized on startup)
 _es_client: AsyncElasticsearch | None = None
 
-# Index mapping for echo-resolutions
-_RESOLUTIONS_INDEX_MAPPING = {
-    "mappings": {
-        "properties": {
-            "message_id": {"type": "keyword"},
-            "anonymised_text": {"type": "text"},
-            "submitted_at": {"type": "date"},
-        }
-    }
-}
-
-# Index mapping for echo-thoughts
-_THOUGHTS_INDEX_MAPPING = {
+THOUGHTS_INDEX_MAPPING: dict[str, Any] = {
     "mappings": {
         "properties": {
             "message_id": {"type": "keyword"},
@@ -63,39 +37,35 @@ _THOUGHTS_INDEX_MAPPING = {
     }
 }
 
+RESOLUTIONS_INDEX_MAPPING: dict[str, Any] = {
+    "mappings": {
+        "properties": {
+            "message_id": {"type": "keyword"},
+            "anonymised_text": {"type": "text"},
+            "submitted_at": {"type": "date"},
+        }
+    }
+}
+
+
+def current_iso_week() -> str:
+    iso = date.today().isocalendar()
+    return f"{iso[0]}-W{iso[1]:02d}"
+
 
 async def _ensure_indices_exist(client: AsyncElasticsearch) -> None:
-    """
-    Create Elasticsearch indices with correct mappings if they do not exist.
-
-    Args:
-        client: Initialized AsyncElasticsearch client.
-    """
-    thoughts_index = config.ELASTIC_THOUGHTS_INDEX
-    if not await client.indices.exists(index=thoughts_index):
-        await client.indices.create(index=thoughts_index, body=_THOUGHTS_INDEX_MAPPING)
-        logger.info(f"Created Elasticsearch index: {thoughts_index}")
-    else:
-        logger.info(f"Elasticsearch index already exists: {thoughts_index}")
-
-    resolutions_index = config.ELASTIC_RESOLUTIONS_INDEX
-    if not await client.indices.exists(index=resolutions_index):
-        await client.indices.create(index=resolutions_index, body=_RESOLUTIONS_INDEX_MAPPING)
-        logger.info(f"Created Elasticsearch index: {resolutions_index}")
-    else:
-        logger.info(f"Elasticsearch index already exists: {resolutions_index}")
+    for index_name, mapping in (
+        (config.ELASTIC_THOUGHTS_INDEX, THOUGHTS_INDEX_MAPPING),
+        (config.ELASTIC_RESOLUTIONS_INDEX, RESOLUTIONS_INDEX_MAPPING),
+    ):
+        if not await client.indices.exists(index=index_name):
+            await client.indices.create(index=index_name, body=mapping)
+            logger.info("Created Elasticsearch index: %s", index_name)
 
 
 async def init_elasticsearch() -> None:
-    """
-    Initialize Elasticsearch client and create indices if needed.
-
-    Prefers Elastic Cloud when ELASTIC_CLOUD_ID and ELASTIC_API_KEY are set.
-    Falls back to a local Elasticsearch instance at ELASTIC_HOST otherwise.
-
-    Called during FastAPI startup event.
-    """
     global _es_client
+    _es_client = None
 
     if config.use_elastic_cloud:
         try:
@@ -103,36 +73,26 @@ async def init_elasticsearch() -> None:
                 cloud_id=config.ELASTIC_CLOUD_ID,
                 api_key=config.ELASTIC_API_KEY,
             )
-            logger.info("Elasticsearch: using Elastic Cloud")
         except ValueError as exc:
-            logger.warning(f"Elastic Cloud credentials invalid ({exc}); falling back to local")
-            _es_client = None
+            logger.warning("Invalid Elastic Cloud credentials (%s); falling back to ELASTIC_HOST", exc)
 
     if _es_client is None:
-        logger.info(f"Elasticsearch: using host at {config.ELASTIC_HOST}")
-        kwargs: dict = {"hosts": [config.ELASTIC_HOST]}
+        kwargs: dict[str, Any] = {"hosts": [config.ELASTIC_HOST]}
         if config.ELASTIC_API_KEY:
             kwargs["api_key"] = config.ELASTIC_API_KEY
         _es_client = AsyncElasticsearch(**kwargs)
 
     try:
         await _ensure_indices_exist(_es_client)
-        logger.info("Elasticsearch initialized successfully")
     except Exception as exc:
-        logger.warning(f"Elasticsearch index setup failed (service may be unavailable): {exc}")
+        logger.warning("Elasticsearch index check skipped at startup: %s", exc)
 
 
 async def close_elasticsearch() -> None:
-    """
-    Close Elasticsearch client connection.
-
-    Called during FastAPI shutdown event.
-    """
     global _es_client
-    if _es_client:
+    if _es_client is not None:
         await _es_client.close()
         _es_client = None
-        logger.info("Elasticsearch client closed")
 
 
 async def index_thought(
@@ -141,37 +101,17 @@ async def index_thought(
     theme_category: str,
     sentiment_vector: list[float],
 ) -> bool:
-    """
-    Index a humanized thought in Elasticsearch.
-
-    Args:
-        message_id: Unique UUID for this thought.
-        humanised_text: Claude-humanized anonymized text.
-        theme_category: Classified emotional theme.
-        sentiment_vector: Embedding vector for semantic search.
-
-    Returns:
-        True if indexing succeeded.
-
-    PRIVACY: This function ONLY receives anonymized/humanized content.
-    No raw thoughts, no user IDs, no account linkage.
-    """
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return False
-
-    today = date.today()
-    timestamp_week = f"{today.isocalendar()[0]}-W{today.isocalendar()[1]:02d}"
 
     document = {
         "message_id": message_id,
         "humanised_text": humanised_text,
         "theme_category": theme_category,
         "sentiment_vector": sentiment_vector,
-        "timestamp_week": timestamp_week,
+        "timestamp_week": current_iso_week(),
         "has_resolution": False,
     }
-
     try:
         await _es_client.index(
             index=config.ELASTIC_THOUGHTS_INDEX,
@@ -181,22 +121,12 @@ async def index_thought(
         )
         return True
     except TransportError as exc:
-        logger.error(f"Failed to index thought {message_id}: {exc}")
+        logger.error("Failed to index thought %s: %s", message_id, exc)
         return False
 
 
 async def delete_thought(message_id: str) -> bool:
-    """
-    Delete a thought and its resolution from Elasticsearch.
-
-    Args:
-        message_id: UUID of the thought to delete.
-
-    Returns:
-        True if the thought was deleted (or didn't exist).
-    """
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return False
 
     for index in (config.ELASTIC_RESOLUTIONS_INDEX, config.ELASTIC_THOUGHTS_INDEX):
@@ -216,43 +146,28 @@ async def search_similar_thoughts(
     search_after: list | None = None,
     exclude_message_id: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Search for similar thoughts using vector similarity.
-
-    Args:
-        theme_category: Theme to filter by.
-        sentiment_vector: Query vector for semantic search.
-        limit: Number of results to return.
-        search_after: Elasticsearch cursor for pagination.
-
-    Returns:
-        Dict containing:
-        - thoughts: List of matching thought documents
-        - total: Total count of matches
-        - search_after: Cursor for next page (None if no more results)
-
-    Note:
-        Score the matching theme exactly so changing page size never changes the candidate set.
-        Sort order: _score desc, message_id asc (tiebreaker for stable pagination).
-    """
+    """Rank entries in the same theme by exact cosine similarity with search_after pagination."""
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return {"thoughts": [], "total": 0, "search_after": None}
 
-    filters = [{"term": {"theme_category": theme_category}}, {"exists": {"field": "sentiment_vector"}}]
-    query: dict[str, Any] = {"filter": filters}
+    bool_query: dict[str, Any] = {
+        "filter": [
+            {"term": {"theme_category": theme_category}},
+            {"exists": {"field": "sentiment_vector"}},
+        ]
+    }
     if exclude_message_id:
-        query["must_not"] = [{"term": {"message_id": exclude_message_id}}]
+        bool_query["must_not"] = [{"term": {"message_id": exclude_message_id}}]
 
     query_body: dict[str, Any] = {
         "query": {
             "script_score": {
-                "query": {"bool": query},
+                "query": {"bool": bool_query},
                 "script": {
                     "source": "(1.0 + cosineSimilarity(params.vector, 'sentiment_vector')) / 2.0",
                     "params": {"vector": sentiment_vector},
                 },
-            },
+            }
         },
         "sort": [
             {"_score": {"order": "desc"}},
@@ -262,246 +177,71 @@ async def search_similar_thoughts(
         "_source": ["message_id", "humanised_text", "theme_category", "has_resolution"],
         "track_total_hits": True,
     }
-
     if search_after is not None:
         query_body["search_after"] = search_after
 
     try:
-        response = await _es_client.search(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
-
+        response = await _es_client.search(index=config.ELASTIC_THOUGHTS_INDEX, body=query_body)
         hits = response["hits"]["hits"]
-        total_value = response["hits"]["total"]
-        total = total_value["value"] if isinstance(total_value, dict) else int(total_value)
+        raw_total = response["hits"]["total"]
+        total = raw_total["value"] if isinstance(raw_total, dict) else int(raw_total)
 
-        thoughts = []
-        for hit in hits:
-            source = hit["_source"]
-            score = hit.get("_score")
-            thoughts.append({
-                "message_id": source["message_id"],
-                "humanised_text": source["humanised_text"],
-                "theme_category": source["theme_category"],
-                "has_resolution": source.get("has_resolution", False),
-                "similarity_score": float(score) if score is not None else None,
-            })
-
+        thoughts = [
+            {
+                "message_id": hit["_source"]["message_id"],
+                "humanised_text": hit["_source"]["humanised_text"],
+                "theme_category": hit["_source"]["theme_category"],
+                "has_resolution": hit["_source"].get("has_resolution", False),
+                "similarity_score": float(hit["_score"]) if hit.get("_score") is not None else None,
+            }
+            for hit in hits
+        ]
         next_cursor = hits[-1]["sort"] if hits and len(hits) == limit else None
-
         return {"thoughts": thoughts, "total": total, "search_after": next_cursor}
-
     except TransportError as exc:
-        logger.error(f"Failed to search similar thoughts for theme {theme_category}: {exc}")
+        logger.error("Failed to search similar thoughts for theme %s: %s", theme_category, exc)
         return {"thoughts": [], "total": 0, "search_after": None}
 
 
 async def get_aggregates() -> list[dict[str, Any]]:
-    """
-    Get weekly aggregate counts for all theme categories in the current ISO week.
-
-    Returns:
-        List of dicts with keys 'theme' (str), 'count' (int),
-        'resolution_count' (int), and 'resolution_rate' (int), one per theme
-        that has at least one thought indexed this week. Returns empty list if
-        Elasticsearch is unavailable or an error occurs.
-
-    Note:
-        Used for "Breathing With Others" co-presence visualization.
-        Uses Elasticsearch terms aggregation filtered to current ISO week.
-        All counts are anonymous — no user IDs involved.
-    """
+    """Return anonymous per-theme entry and resolution counts for the current ISO week."""
     if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning empty aggregates")
         return []
 
-    today = date.today()
-    iso = today.isocalendar()
-    current_week = f"{iso[0]}-W{iso[1]:02d}"
-
+    week = current_iso_week()
     query_body: dict[str, Any] = {
         "size": 0,
-        "query": {
-            "term": {"timestamp_week": current_week}
-        },
-        "aggs": {
-            "themes": {
-                "terms": {
-                    "field": "theme_category",
-                    "size": 100,
-                },
-                "aggs": {
-                    "resolved": {
-                        "filter": {
-                            "term": {"has_resolution": True}
-                        }
-                    }
-                },
-            }
-        },
-    }
-
-    try:
-        response = await _es_client.search(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
-        buckets = response.get("aggregations", {}).get("themes", {}).get("buckets", [])
-        return [
-            {
-                "theme": bucket["key"],
-                "count": bucket["doc_count"],
-                "resolution_count": int(bucket.get("resolved", {}).get("doc_count", 0)),
-                "resolution_rate": (
-                    round(
-                        (int(bucket.get("resolved", {}).get("doc_count", 0)) / bucket["doc_count"]) * 100
-                    )
-                    if bucket["doc_count"] > 0
-                    else 0
-                ),
-            }
-            for bucket in buckets
-        ]
-    except Exception as exc:
-        logger.error(f"Failed to get theme aggregates for week {current_week}: {exc}")
-        return []
-
-
-def _last_n_weeks(n: int) -> list[str]:
-    """Return list of ISO week strings for the last n weeks (including current)."""
-    weeks: list[str] = []
-    d = date.today()
-    for _ in range(n):
-        iso = d.isocalendar()
-        weeks.append(f"{iso[0]}-W{iso[1]:02d}")
-        d -= timedelta(days=7)
-    return weeks
-
-
-async def get_aggregates_monthly() -> list[dict[str, Any]]:
-    """
-    Get aggregate counts for all theme categories across the last 4 weeks.
-
-    Returns:
-        List of dicts with keys 'theme' (str), 'count' (int),
-        'resolution_count' (int), and 'resolution_rate' (int). Same shape as
-        get_aggregates but scoped to last month.
-    """
-    if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning empty aggregates")
-        return []
-
-    week_keys = _last_n_weeks(4)
-
-    query_body: dict[str, Any] = {
-        "size": 0,
-        "query": {
-            "terms": {"timestamp_week": week_keys}
-        },
+        "query": {"term": {"timestamp_week": week}},
         "aggs": {
             "themes": {
                 "terms": {"field": "theme_category", "size": 100},
-                "aggs": {
-                    "resolved": {
-                        "filter": {"term": {"has_resolution": True}}
-                    }
-                },
+                "aggs": {"resolved": {"filter": {"term": {"has_resolution": True}}}},
             }
         },
     }
-
     try:
-        response = await _es_client.search(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
+        response = await _es_client.search(index=config.ELASTIC_THOUGHTS_INDEX, body=query_body)
         buckets = response.get("aggregations", {}).get("themes", {}).get("buckets", [])
-        return [
-            {
-                "theme": bucket["key"],
-                "count": bucket["doc_count"],
-                "resolution_count": int(bucket.get("resolved", {}).get("doc_count", 0)),
-                "resolution_rate": (
-                    round(
-                        (int(bucket.get("resolved", {}).get("doc_count", 0)) / bucket["doc_count"]) * 100
-                    )
-                    if bucket["doc_count"] > 0
-                    else 0
-                ),
-            }
-            for bucket in buckets
-        ]
+        results: list[dict[str, Any]] = []
+        for bucket in buckets:
+            count = int(bucket["doc_count"])
+            resolved = int(bucket.get("resolved", {}).get("doc_count", 0))
+            results.append(
+                {
+                    "theme": bucket["key"],
+                    "count": count,
+                    "resolution_count": resolved,
+                    "resolution_rate": round((resolved / count) * 100) if count > 0 else 0,
+                }
+            )
+        return results
     except Exception as exc:
-        logger.error(f"Failed to get monthly theme aggregates: {exc}")
+        logger.error("Failed to get theme aggregates for %s: %s", week, exc)
         return []
 
 
-async def get_total_theme_resolution_stats(theme_category: str) -> dict[str, int]:
-    """
-    Get all-time anonymous stats for a theme, including shared-resolution counts.
-
-    Args:
-        theme_category: Theme to aggregate (e.g., "work_stress").
-
-    Returns:
-        Dict with count, resolution_count, and resolution_rate. Returns zeros
-        if Elasticsearch is unavailable or an error occurs.
-    """
-    if _es_client is None:
-        logger.warning("Elasticsearch client not initialized; returning zero theme stats")
-        return {"count": 0, "resolution_count": 0, "resolution_rate": 0}
-
-    query_body: dict[str, Any] = {
-        "size": 0,
-        "query": {
-            "term": {"theme_category": theme_category}
-        },
-        "aggs": {
-            "resolved": {
-                "filter": {
-                    "term": {"has_resolution": True}
-                }
-            }
-        },
-    }
-
-    try:
-        response = await _es_client.search(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            body=query_body,
-        )
-        total_value = response.get("hits", {}).get("total", 0)
-        total = total_value["value"] if isinstance(total_value, dict) else int(total_value)
-        resolution_count = int(
-            response.get("aggregations", {}).get("resolved", {}).get("doc_count", 0)
-        )
-        resolution_rate = round((resolution_count / total) * 100) if total > 0 else 0
-        return {
-            "count": total,
-            "resolution_count": resolution_count,
-            "resolution_rate": resolution_rate,
-        }
-    except Exception as exc:
-        logger.error(f"Failed to get total theme resolution stats for {theme_category}: {exc}")
-        return {"count": 0, "resolution_count": 0, "resolution_rate": 0}
-
-
 async def get_thought_by_id(message_id: str) -> dict[str, Any] | None:
-    """
-    Retrieve a thought document from Elasticsearch by message_id.
-
-    Args:
-        message_id: UUID of the thought to retrieve.
-
-    Returns:
-        Dict with message_id, humanised_text, theme_category, sentiment_vector,
-        and has_resolution if found, or None if not found or unavailable.
-
-    PRIVACY: Returns only anonymized/humanized content. No user IDs.
-    """
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return None
 
     try:
@@ -519,40 +259,21 @@ async def get_thought_by_id(message_id: str) -> dict[str, Any] | None:
             return None
         hit = hits[0]
         source = hit["_source"]
-        # dense_vector is not in _source on Serverless — fetch from fields
-        vec = hit.get("fields", {}).get("sentiment_vector")
+        vector = hit.get("fields", {}).get("sentiment_vector") or source.get("sentiment_vector")
         return {
             "message_id": source["message_id"],
             "humanised_text": source["humanised_text"],
             "theme_category": source["theme_category"],
-            "sentiment_vector": vec,
+            "sentiment_vector": vector,
             "has_resolution": source.get("has_resolution", False),
         }
-    except Exception as exc:
-        logger.warning(f"Thought {message_id} not found or retrieval failed: {exc}")
+    except Exception:
         return None
 
 
-async def store_resolution(
-    message_id: str,
-    resolution_text: str,
-) -> bool:
-    """
-    Store anonymized 'what helped' advice linked to a message_id.
-
-    Args:
-        message_id: UUID of the original thought this resolution addresses.
-        resolution_text: Anonymized advice text (post-SLM pass, verbatim).
-
-    Returns:
-        True if storage succeeded.
-
-    PRIVACY: This function ONLY receives anonymized content.
-    No raw text, no user IDs, no account linkage.
-    Side effect: updates has_resolution=True on the linked thought document.
-    """
+async def store_resolution(message_id: str, resolution_text: str) -> bool:
+    """Index verbatim post-anonymisation advice and flag has_resolution=True on the thought."""
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return False
 
     document = {
@@ -560,84 +281,37 @@ async def store_resolution(
         "anonymised_text": resolution_text,
         "submitted_at": date.today().isoformat(),
     }
-
     try:
         await _es_client.index(
             index=config.ELASTIC_RESOLUTIONS_INDEX,
             id=message_id,
             document=document,
+            refresh="true",
         )
-        # Mark the linked thought as having a resolution
         await _es_client.update(
             index=config.ELASTIC_THOUGHTS_INDEX,
             id=message_id,
             doc={"has_resolution": True},
+            refresh="true",
         )
         return True
     except TransportError as exc:
-        logger.error(f"Failed to store resolution for thought {message_id}: {exc}")
-        return False
-
-
-async def update_thought_resolution(message_id: str) -> bool:
-    """
-    Set has_resolution=True on an echo-thoughts document.
-
-    Args:
-        message_id: UUID of the thought to mark as resolved.
-
-    Returns:
-        True if the update succeeded, False otherwise.
-
-    Note:
-        Called after a resolution is successfully stored to flag the linked
-        thought document so that response cards can show the resolution badge.
-    """
-    if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
-        return False
-
-    try:
-        await _es_client.update(
-            index=config.ELASTIC_THOUGHTS_INDEX,
-            id=message_id,
-            doc={"has_resolution": True},
-        )
-        return True
-    except TransportError as exc:
-        logger.error(f"Failed to update resolution flag for thought {message_id}: {exc}")
+        logger.error("Failed to store resolution for thought %s: %s", message_id, exc)
         return False
 
 
 async def get_resolution(message_id: str) -> dict[str, Any] | None:
-    """
-    Retrieve a resolution document from Elasticsearch by message_id.
-
-    Args:
-        message_id: UUID of the original thought to retrieve resolution for.
-
-    Returns:
-        Dict with message_id and anonymised_text if found, or None if not found
-        or Elasticsearch is unavailable.
-
-    PRIVACY: Returns only anonymized content. No user IDs, no raw text.
-    """
     if _es_client is None:
-        logger.error("Elasticsearch client not initialized")
         return None
-
-    query_body: dict[str, Any] = {
-        "query": {
-            "term": {"message_id": message_id}
-        },
-        "size": 1,
-        "_source": ["message_id", "anonymised_text"],
-    }
 
     try:
         response = await _es_client.search(
             index=config.ELASTIC_RESOLUTIONS_INDEX,
-            body=query_body,
+            body={
+                "query": {"term": {"message_id": message_id}},
+                "size": 1,
+                "_source": ["message_id", "anonymised_text"],
+            },
         )
         hits = response["hits"]["hits"]
         if not hits:
@@ -647,6 +321,5 @@ async def get_resolution(message_id: str) -> dict[str, Any] | None:
             "message_id": source["message_id"],
             "anonymised_text": source["anonymised_text"],
         }
-    except Exception as exc:
-        logger.warning(f"Resolution for thought {message_id} not found or retrieval failed: {exc}")
+    except Exception:
         return None
