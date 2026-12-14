@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { Capacitor } from "@capacitor/core";
+import { useState, useEffect, useCallback } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { Target } from "lucide-react";
@@ -69,13 +68,6 @@ import { FutureYouBanner } from "@/components/echo/FutureYouBanner";
 import { SavedAnchorsBanner } from "@/components/echo/SavedAnchorsBanner";
 import { DelayedPromptSheet } from "@/components/echo/DelayedPromptSheet";
 
-async function hapticTap() {
-  if (Capacitor.isNativePlatform()) {
-    const { Haptics, ImpactStyle } = await import("@capacitor/haptics");
-    await Haptics.impact({ style: ImpactStyle.Light });
-  }
-}
-
 export default function EchoApp() {
   const deviceType = useDeviceType();
   const isDesktop = deviceType === "desktop";
@@ -112,40 +104,6 @@ export default function EchoApp() {
   useEffect(() => {
     // A saved token cannot unlock the password-derived, memory-only history key.
     if (hasCompletedOnboarding()) setScreen("auth");
-  }, []);
-
-  /* Capacitor native platform setup (Android back button, status bar) */
-  const screenRef = useRef(screen);
-  screenRef.current = screen;
-
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-
-    let cleanup: (() => void) | undefined;
-
-    (async () => {
-      const { App: CapApp } = await import("@capacitor/app");
-      const { StatusBar, Style } = await import("@capacitor/status-bar");
-
-      const isDark = document.documentElement.classList.contains("dark");
-      StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
-      StatusBar.setBackgroundColor({
-        color: getComputedStyle(document.documentElement).getPropertyValue("--echo-bg").trim(),
-      });
-
-      const listener = await CapApp.addListener("backButton", () => {
-        if (["auth", "onboarding", "processing"].includes(screenRef.current)) return;
-        if (screenRef.current !== "home") {
-          setScreen("home");
-        } else {
-          CapApp.minimizeApp();
-        }
-      });
-
-      cleanup = () => listener.remove();
-    })();
-
-    return () => cleanup?.();
   }, []);
 
   const recentTheme = thoughtHistory[0]?.theme_category;
@@ -218,7 +176,6 @@ export default function EchoApp() {
 
   async function handleSubmitThought() {
     if (!thoughtText.trim()) return;
-    hapticTap();
     setInputOpen(false);
     setSubmitError(false);
     setNotice("");
@@ -491,10 +448,7 @@ export default function EchoApp() {
             size={isDesktop ? 200 : 150}
             animate
             presenceLevel={presenceLevelFromCount(presenceCount)}
-            onClick={() => {
-              hapticTap();
-              setInputOpen(true);
-            }}
+            onClick={() => setInputOpen(true)}
           />
           <p className="mt-7 animate-[fadeIn_1s_ease_0.6s_both] text-[13.5px] font-light tracking-wide text-echo-text-muted">
             tap to share what&apos;s on your mind

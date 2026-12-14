@@ -35,7 +35,6 @@ class Config(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "https://localhost",
-        "capacitor://localhost",
         "http://localhost",
         "https://frontend-mauve-one-57.vercel.app",
     ]
