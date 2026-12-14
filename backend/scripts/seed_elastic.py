@@ -9,6 +9,8 @@ Usage:
 import argparse
 import sys
 import uuid
+from collections import Counter
+from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Any
 
@@ -46,68 +48,76 @@ def _embed_text(text: str) -> list[float]:
     return _get_model().encode(text, normalize_embeddings=True).tolist()
 
 
+def _seed_entries() -> Iterator[tuple[str, str, str | None, int]]:
+    """Assign weeks per theme once for both preview and indexing."""
+    for theme, texts in THOUGHTS_BY_THEME.items():
+        advice = RESOLUTIONS.get(theme, {})
+        weeks = (
+            week
+            for week, count in _distribute_weeks(len(texts))
+            for _ in range(count)
+        )
+        for idx, text in enumerate(texts):
+            yield theme, text, advice.get(idx), next(weeks)
+
+
 def _build_actions() -> tuple[list[dict[str, Any]], int, int]:
     actions: list[dict[str, Any]] = []
     thoughts_total = 0
     resolutions_total = 0
 
-    for theme, texts in THOUGHTS_BY_THEME.items():
-        theme_resolutions = RESOLUTIONS.get(theme, {})
-        idx = 0
-        for weeks_ago, count in _distribute_weeks(len(texts)):
-            for _ in range(count):
-                if idx >= len(texts):
-                    break
-                text = texts[idx]
-                advice = theme_resolutions.get(idx)
-                message_id = str(uuid.uuid4())
-                week = _iso_week(weeks_ago)
+    for theme, text, advice, weeks_ago in _seed_entries():
+        message_id = str(uuid.uuid4())
+        week = _iso_week(weeks_ago)
 
-                actions.append(
-                    {
-                        "_index": config.ELASTIC_THOUGHTS_INDEX,
-                        "_id": message_id,
-                        "_source": {
-                            "message_id": message_id,
-                            "humanised_text": text,
-                            "theme_category": theme,
-                            "sentiment_vector": _embed_text(text),
-                            "timestamp_week": week,
-                            "has_resolution": advice is not None,
-                        },
-                    }
-                )
-                thoughts_total += 1
+        actions.append(
+            {
+                "_index": config.ELASTIC_THOUGHTS_INDEX,
+                "_id": message_id,
+                "_source": {
+                    "message_id": message_id,
+                    "humanised_text": text,
+                    "theme_category": theme,
+                    "sentiment_vector": _embed_text(text),
+                    "timestamp_week": week,
+                    "has_resolution": advice is not None,
+                },
+            }
+        )
+        thoughts_total += 1
 
-                if advice is not None:
-                    submitted_day = (date.today() - timedelta(weeks=weeks_ago)).isoformat()
-                    actions.append(
-                        {
-                            "_index": config.ELASTIC_RESOLUTIONS_INDEX,
-                            "_id": message_id,
-                            "_source": {
-                                "message_id": message_id,
-                                "anonymised_text": advice,
-                                "submitted_at": submitted_day,
-                            },
-                        }
-                    )
-                    resolutions_total += 1
-                idx += 1
+        if advice is not None:
+            submitted_day = (date.today() - timedelta(weeks=weeks_ago)).isoformat()
+            actions.append(
+                {
+                    "_index": config.ELASTIC_RESOLUTIONS_INDEX,
+                    "_id": message_id,
+                    "_source": {
+                        "message_id": message_id,
+                        "anonymised_text": advice,
+                        "submitted_at": submitted_day,
+                    },
+                }
+            )
+            resolutions_total += 1
 
     return actions, thoughts_total, resolutions_total
 
 
 def dry_run() -> None:
-    total_thoughts = sum(len(items) for items in THOUGHTS_BY_THEME.values())
-    total_resolutions = sum(len(items) for items in RESOLUTIONS.values())
+    weekly: Counter[int] = Counter()
+    total_resolutions = 0
+    for _, _, advice, weeks_ago in _seed_entries():
+        weekly[weeks_ago] += 1
+        total_resolutions += advice is not None
+    total_thoughts = sum(weekly.values())
     print("[DRY RUN] Echo synthetic seed preview")
     print(f"  Themes:      {len(THOUGHTS_BY_THEME)}")
     print(f"  Thoughts:    {total_thoughts}")
     print(f"  Resolutions: {total_resolutions}")
     print(f"  Indices:     {config.ELASTIC_THOUGHTS_INDEX}, {config.ELASTIC_RESOLUTIONS_INDEX}")
     print("  Weekly distribution:")
-    for weeks_ago, count in _distribute_weeks(total_thoughts):
+    for weeks_ago, count in sorted(weekly.items()):
         suffix = " (current week)" if weeks_ago == 0 else ""
         print(f"    {_iso_week(weeks_ago)}: {count} thoughts{suffix}")
 
