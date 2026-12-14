@@ -1,5 +1,3 @@
-"use client";
-
 import { motion } from "framer-motion";
 import { Heart, Phone, ExternalLink, MessageCircle } from "lucide-react";
 

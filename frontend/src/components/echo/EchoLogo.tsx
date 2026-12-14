@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useEffect, useCallback, useId } from "react";
 import { motion } from "framer-motion";
 import type { PresenceLevel } from "@/lib/types";
