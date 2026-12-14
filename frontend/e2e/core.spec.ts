@@ -95,7 +95,10 @@ test("breathing, count, pagination, advice and encrypted history", async ({ page
   await expect(page.getByTestId("future-letter-trigger")).toHaveCount(0);
   await page.getByLabel("Go back").click();
   await submit(page);
-  await expect(page.getByTestId("saved-anchors-banner")).toContainText("Peer advice, verbatim.");
+  // The banner appears after the count reveal, so allow for the animation.
+  await expect(page.getByTestId("saved-anchors-banner")).toContainText("Peer advice, verbatim.", {
+    timeout: 9000,
+  });
 });
 
 test("failed submission keeps a draft without fabricating history", async ({ page }) => {
