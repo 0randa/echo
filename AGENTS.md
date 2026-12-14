@@ -1,270 +1,75 @@
-# Echo — Codex Context
+# Echo
 
-## What This Is
-**Echo** is a mental health app built for UNIHACK 2026 (March 13-15, 2026). 48-hour build.
+Echo helps people find similar experiences and read what helped others.
+Keep the experience focused on sharing a thought, seeing matching entries and reading peer advice.
 
-The core loop: a user expresses a negative intrusive thought → it is anonymised on our servers by a local SLM → NanoGPT humanises it → Elasticsearch finds others who felt the same → the user sees how many people share their experience and scrolls through their anonymised thoughts → people who resolved similar issues can share what helped, shown verbatim.
+Maintain shared instructions here. Keep `CLAUDE.md` as a single import of this file.
+Use [README.md](README.md) for setup and [docs/PRIVACY.md](docs/PRIVACY.md) for known limitations.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the request flow.
 
----
+## Privacy invariants
 
-## The Problem Echo Solves
-Intrusive negative thoughts are near-universal but feel uniquely isolating. Existing mental health apps are either clinical tools, social networks with all their risks, or generic affirmation generators. Echo does none of these. It uses search and AI to create ambient, anonymous solidarity — you are not alone, proven with data, without requiring you to talk to anyone.
+- Never log request bodies or store or log IP addresses in any environment.
+  Keep submitted values out of validation errors, traces, analytics and test reports.
+- Raw thoughts and advice may travel to Echo only in the HTTPS request body.
+  Process them in memory and discard them immediately after anonymisation.
+  Never write raw text to server databases, files, caches, queues or temporary storage.
+- Every thought and advice pipeline must call `backend/services/anonymiser.py` first.
+  Run Qwen locally via Ollama. Stop on failure or malformed output. Never bypass this step.
+- Never send raw text to an external service. NanoGPT may receive only anonymised thoughts.
+  Store and display “What helped” verbatim after anonymisation. Never rewrite or summarise advice.
+- Never put account IDs, email addresses, device information or other user identifiers in Elasticsearch.
+  Keep ownership links in PostgreSQL. Verify ownership before deleting a thought or attaching advice.
+- Limit account details to email and a bcrypt password hash. Keep credentials out of Git.
+- Keep original thoughts, private history, saved advice and Future You letters encrypted on the device.
+  Never upload history, bookmarks or letters. Compute personal summaries locally.
+- Keep encryption keys in memory. Require sign-in after reload. Never fall back to plaintext,
+  overwrite unreadable history or erase local data on session expiry.
+- Clear local account data after confirmed account deletion. Shared entries remain in the index
+  unless the author deletes them individually first.
+- Use fictional inputs for development and tests. Local anonymisation can miss identifying details.
 
----
+## Architecture and conventions
 
-## Stack
-- **Frontend**: Next.js 16 (App Router), TypeScript, Tailwind CSS — mobile-first
-- **Backend**: FastAPI (Python), async, RESTful
-- **Anonymisation**: Qwen3.5-0.8B (Eternis, HuggingFace) — self-hosted via Ollama
-- **Humanisation**: NanoGPT API — qwen3.5-122b-a10b — only ever sees anonymised text
-- **Search/Storage**: Elasticsearch (Elastic Cloud)
-- **Auth**: Email + bcrypt password hash only — no names, no DOB, nothing else
-- **Infra**: Docker Compose for local dev
+- Use strict TypeScript, Next.js App Router and Tailwind. Design for 375px first.
+- Keep UI primitives in `frontend/src/components/ui/` and Echo components in `frontend/src/components/echo/`.
+- Route backend calls through `frontend/src/lib/api.ts` and all raw text persistence through
+  `frontend/src/lib/storage.ts`. Use `frontend/src/lib/crypto.ts` for encryption.
+- Use async FastAPI routes under `/api/v1/` and Pydantic request and response models.
+  Share anonymisation and ownership checks through `backend/routers/submissions.py`.
+- After anonymisation, NanoGPT humanises and classifies the thought. Embed the result locally
+  with MiniLM. Route all Elasticsearch operations through `backend/services/elastic.py`.
+- Rank entries in the same theme by cosine similarity, exclude the submitted message and
+  paginate with `search_after`. Counts represent matching entries, which may include repeat authors.
 
----
+## Core experience
 
-## Privacy Model — Read This First
+- Keep the breathing logo, tap-to-write interaction, processing pause and animated count reveal.
+  Respect `PROCESSING_MIN_DURATION_MS` in `frontend/src/lib/constants.ts`.
+- Use anonymous weekly theme counts for breathing intensity. Label demo aggregates clearly.
+  Preserve drafts on failure. Never fabricate matches, activity or personal letters.
+- Show safety resources above cards for risk themes. Render them locally with no tracking,
+  logging or extra API requests.
+- Open peer advice in a bottom sheet. Keep resolution available in Past thoughts and delayed
+  reminders opt-in. Resurface saved advice and private letters when the same theme returns.
 
-This is the single most important architectural constraint. Every feature must respect it.
+## Commands
 
-### Invariant: Raw thought text NEVER persists anywhere except the user's own device
+Start in the repository root after completing the README setup.
 
-The pipeline is:
-```
-User types thought (lives in browser RAM only)
-        ↓
-POST /api/v1/thoughts  (raw text in HTTPS request body only)
-        ↓
-[OUR SERVER] Qwen3.5-0.8B strips PII, preserves emotional specificity
-             e.g. "My boss David at Google undermines me"
-             →   "My [male name] at [tech company] undermines me"
-             RAW TEXT IS DISCARDED IMMEDIATELY — never written to disk or logs
-        ↓
-[OUR SERVER] NanoGPT API receives ONLY the anonymised text
-             Humanises to natural 50-60 word expression
-             e.g. → "Someone at work consistently undermines me in front of
-                     others, and it's eroding my confidence in myself."
-        ↓
-[ELASTIC]    Indexes: { message_id, humanised_text, sentiment_vector,
-                        theme_category, timestamp_week }
-             NO account_id. NO raw text. NO IP. NO device info.
-        ↓
-[OUR SERVER] Returns similar entries + match count to client
-        ↓
-[DEVICE]     Stores in localStorage: { message_id ↔ raw thought text }
-             Personal history and trends computed locally, never uploaded
-```
-
-### What lives where
-
-| Data | Location | Notes |
-|------|----------|-------|
-| Raw thought text | Device only (localStorage) | Never transmitted to any server in persistent form |
-| Personal history & trends | Device only (localStorage) | All trend computation is client-side |
-| Account (email + bcrypt hash) | Our server DB | Only PII we hold |
-| message_id → theme mapping | Our server DB | Links account to themes, not raw text |
-| Anonymised + humanised thoughts | Elastic | Zero account linkage |
-| "What helped" text | Elastic (after SLM pass) | Stored and shown verbatim |
-| "Future You" letters | Device only (localStorage) | Never uploaded, keyed by theme |
-| Theme aggregate counts | Elastic (anonymous) | No user IDs, weekly aggregates only |
-
-### Breach impact analysis
-
-- **Our server breached**: Attacker gets email addresses linked to emotional theme categories. Cannot read raw thoughts. Cannot reconstruct original text.
-- **Elastic breached**: Attacker gets humanised/anonymised thoughts with no user linkage whatsoever. Effectively an anonymous psychology dataset.
-- **Device breached**: Attacker gets one user's own raw thoughts. No other user is affected.
-
-### Hard rules for Codex — never violate these
-
-1. NEVER log request bodies in any environment — raw thoughts transit in the body
-2. NEVER write raw thought text to any database, log file, cache, or temp file
-3. NEVER pass raw thought text to any external API — NanoGPT only receives post-SLM output
-4. NEVER store or log IP addresses
-5. NEVER add account_id or user identifiers to Elastic documents
-6. The anonymiser step is NOT optional and cannot be skipped or bypassed
-7. `services/anonymiser.py` must be called FIRST in every pipeline that handles user text
-
----
-
-## "What Helped" Flow
-
-When a user resolves an issue they can optionally share what helped others. This advice text:
-1. Goes through the same Qwen3.5-0.8B pass (PII stripped, specificity preserved)
-2. Stored verbatim in Elastic, linked to the original thought's message_id
-3. Shown verbatim to users who tap a response card — NOT paraphrased, NOT summarised by AI
-
-**Why verbatim?** Misconstrued advice on personal mental health issues is a real harm. Typos are not. Highly specific advice from someone who shared an exact experience is more valuable than any AI-generated summary, and we must not risk changing its meaning.
-
-### Triggering "what helped"
-- A delayed opt-in prompt fires ~3 weeks after an unresolved thought, framed celebratorily: *"You haven't mentioned this in a while — did something shift for the better?"*
-- Users can also proactively tap the resolve (✓) button on any history item at any time and immediately submit their advice without waiting for the prompt
-- The resolve button lives inline on each history panel item
-
----
-
-## "Breathing With Others" — Ambient Co-Presence
-
-The breathing animation on the home screen is influenced by how many other people shared thoughts in the same emotional space this week. This is a demo-ready ambient solidarity feature.
-
-**How it works**:
-1. On home screen load, the frontend calls `GET /api/v1/thoughts/aggregates` (falls back to demo data if unavailable)
-2. The user's most recent theme category is matched against aggregate weekly counts from Elastic
-3. Count ranges map to 5 visual "presence levels" (0–4), each adjusting:
-   - Arc hue (deeper/warmer at higher levels)
-   - Glow opacity (more visible ambient glow)
-   - Arc opacity boost (ripples become more prominent)
-   - Breathing speed (slightly slower/deeper at higher levels — as if breathing in sync)
-4. A subtle text line below the logo: *"127 others breathing in this space this week"*
-
-**Privacy**: Uses only aggregate counts per theme per week from Elastic. No user IDs, no individual tracking. The count is anonymous and cannot be attributed to any individual.
-
----
-
-## "Future You" — One-Way Letters to Your Future Self
-
-After resolving a thought and writing "what helped", users can optionally write a short note to their future self. This note:
-1. Is stored **only in localStorage** — never uploaded
-2. Is keyed by theme category
-3. Resurfaces automatically when the user submits a new thought that matches the same theme
-4. Appears as a gentle banner: *"A note from past you"* with the letter text and the date it was written
-
-**Why this matters**: It turns the user's own past wisdom into a personal resource, using the architecture's strengths (local storage, theme classification) rather than fighting them.
-
-**Privacy**: Entirely local. Future letters never leave the device. They are cleared when the user deletes their account.
-
----
-
-## "Guardrails of Care" — Safety Resource Layer
-
-When the theme classification indicates risk-related categories (self-harm, crisis, suicidal ideation, substance abuse, eating disorders, abuse, domestic violence), a static safety resource block is shown:
-- Displayed above the response cards on the results screen
-- Contains crisis helpline numbers (Lifeline AU, Crisis Text Line, Beyond Blue, IASP)
-- Country-agnostic language
-- Small disclaimer: *"This information is shown based on the topic of your thought. It is not logged or recorded in any way."*
-
-**Privacy**: The safety banner is rendered entirely client-side based on the `theme_category` string. No event is logged, no API call is made, no record of the display exists anywhere.
-
-**Risk themes**: `self_harm`, `suicidal_ideation`, `crisis`, `substance_abuse`, `eating_disorder`, `abuse`, `domestic_violence`
-
----
-
-## UX Flow
-
-### Primary interaction (mobile-first, 375px baseline)
-1. App opens → logo centred on screen, slow breathing animation (inhale/exhale loop)
-2. Tap logo → input bubble floats up, soft haptic if available
-3. User types thought and submits
-4. **The breathing moment**: 2-3 seconds, animated inhale/exhale, subtle *"finding your people..."* text. This is emotionally meaningful — not a spinner. Do not skip or shorten it.
-5. **Count reveal**: animated number tick-up — *"847 people have felt something like this"*
-6. **Flow into response cards**: humanised thoughts from others, full-bleed cards, scrollable
-7. Pagination: load 10-20 cards at a time, append next page on scroll-to-bottom (Elastic `search_after`)
-8. Cards with "what helped" attached have a subtle visual distinction (soft highlight or badge)
-9. Tap a card → bottom sheet slides up showing the verbatim "what helped" text
-
-### Navigation
-- Hamburger (top-left) → menu: Past thoughts, Constellation, Trends, Week's themes, Account, About
-- History panel: each entry shows truncated raw thought (local), resolve (✓) button, "what helped?" expandable field
-- Resolved entries visually marked (muted, checkmark)
-- Week's themes: anonymous weekly aggregates (donut + column charts), tap theme to browse thoughts
-- Settings: account info (email only), notification opt-in for delayed prompts, delete account
-
-### Auth
-- Email + password only
-- No name, no DOB, no profile photo, no phone number
-- JWT stored in localStorage, 7-day expiry, refresh on activity
-- DELETE /api/v1/account endpoint that purges all server-side data for the user
-
----
-
-## Repo Structure
-```
-frontend/
-  src/
-    app/                  → Next.js App Router pages
-    components/
-      ui/                 → Primitives (Button, Card, BottomSheet, etc.)
-      echo/               → Echo-specific components (LogoBubble, ThoughtCard,
-                            BreathingAnimation, CountReveal, HistoryPanel,
-                            WeeklyThemesPanel)
-    lib/
-      api.ts              → All backend fetch calls — single source of truth
-      storage.ts          → localStorage helpers (raw thoughts, history, trends)
-                            Raw thought text only ever touches this file
-backend/
-  routers/
-    thoughts.py           → POST /thoughts, GET /thoughts/similar
-    auth.py               → POST /auth/register, /auth/login, /auth/refresh
-    resolution.py         → POST /resolution (what helped), GET /resolution/{id}
-    account.py            → GET/DELETE /account
-  services/
-    anonymiser.py         → Qwen3.5-0.8B via Ollama — ALWAYS CALLED FIRST
-    ai.py                 → NanoGPT API — ONLY called after anonymiser
-    elastic.py            → All Elasticsearch operations
-    auth.py               → JWT creation/validation, bcrypt hashing
-  models/
-    thought.py            → Pydantic schemas for thought pipeline
-    auth.py               → Pydantic schemas for auth
-    resolution.py         → Pydantic schemas for what-helped flow
-infra/
-  docker-compose.yml
-docs/
-  ARCHITECTURE.md         → Full system architecture and data flow
-  PRIVACY_SPEC.md         → Privacy model, breach analysis, compliance notes
-  PITCH_TEMPLATE.md       → Demo script and submission checklist
-  FEATURE_SPEC.md         → Complete feature specification
+```sh
+docker compose up -d
+PYTHONPATH=backend python -m pytest backend/tests
+ruff check backend
+cd frontend
+npm run typecheck
+npm run lint
+npm run build
+npx playwright test
 ```
 
----
+## Git
 
-## Running Locally
-```bash
-# 1. Pull and serve the anonymiser model (one-time)
-ollama pull qwen3.5:0.8b
-ollama serve   # runs on localhost:11434
-
-# 2. Fill in env vars
-cp .env.example .env
-
-# 3. Start everything
-docker-compose -f infra/docker-compose.yml up
-
-# Or individually:
-cd frontend && npm install && npm run dev    # http://localhost:3000
-cd backend && uvicorn main:app --reload     # http://localhost:8000
-```
-
----
-
-## Development Conventions
-- TypeScript strict mode throughout frontend
-- Pydantic models for ALL request/response shapes in backend
-- All API routes prefixed `/api/v1/`
-- Components: primitives in `components/ui/`, Echo-specific in `components/echo/`
-- Raw thought text is ONLY handled inside `frontend/src/lib/storage.ts`
-- The anonymiser service is ALWAYS the first service called for any user-generated text
-- Codex is ALWAYS called after the anonymiser, never before
-- Mobile-first CSS — design at 375px, enhance upward
-- All Elastic operations go through `services/elastic.py` only
-
----
-
-## Prizes We're Targeting
-1. **AI Solutions Prize (Quantium)** — three-stage AI pipeline: SLM anonymisation, Codex humanisation, Elastic vector semantic retrieval
-2. **Best Use of Elastic Technology** — vector similarity search, sentiment clustering, `search_after` pagination, real-time aggregate counts, theme-level co-presence
-3. **Social Impact Prize** — mental health, ambient solidarity, zero clinical gatekeeping, accessible to anyone, built-in safety guardrails
-4. **Best Design** — breathing animation influenced by co-presence, count reveal, card scroll, Future You letters, the logo-tap bubble interaction
-
----
-
-## Judging Criteria Reminders
-- **Polish & Design**: This needs to feel like a real product, not a hackathon prototype. Breathing animation and count reveal are the money shots — get them right first.
-- **Technical Difficulty**: Three-stage pipeline (self-hosted SLM → NanoGPT → Elastic vector search) with a privacy architecture is genuinely non-trivial.
-- **Originality**: No app does ambient anonymous solidarity with semantic matching + peer resolution advice with this privacy model.
-- **Wow Factor**: *"847 people have felt this."* Seed the database before the demo.
-
----
-
-## Demo Script
-Don't open with the app. Open with: *"Has anyone here had a thought they were too ashamed to say out loud?"* Pause. Then open the laptop.
-
-The count reveal is the money shot — make sure Elastic is seeded with enough data before judging begins.
+- Stage one logical change at a time. Aim for 100–200 changed lines per commit.
+- Keep oversized file deletions intact in separate commits.
+- Use the configured Git author. Do not add co-author trailers.
