@@ -63,13 +63,31 @@ Use synthetic data for local HTTP development. Deploy behind HTTPS, keep Ollama 
 
 For frontend development outside Docker, stop the Compose frontend and run `npm ci` followed by `npm run dev` in `frontend/`. The browser defaults to `http://localhost:8000/api/v1`. Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` to use a different API.
 
-## Checks
+## Backend development
 
-Stop the Compose frontend to free port 3000 for Playwright. Run from the repository root with Python 3.11, the [backend dependencies](backend/requirements.txt) and Node.js 22 installed.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the repository root, run the following commands to create `backend/.venv` with Python 3.11 and check the backend.
 
 ```sh
-PYTHONPATH=backend python -m pytest backend/tests
-ruff check backend
+cd backend
+uv sync
+uv run pytest
+uv run ruff check .
+uv run python -m scripts.seed_elastic --dry-run
+```
+
+Keep [pyproject.toml](backend/pyproject.toml) and [uv.lock](backend/uv.lock) together when changing dependencies. CI checks the lockfile. Docker installs only runtime dependencies into `/opt/venv` so mounting the source tree keeps the container environment intact.
+
+To run FastAPI outside Docker, stop the Compose backend and export your development settings in the shell. Use host-accessible URLs for PostgreSQL, Ollama and Elasticsearch. The root `.env` is supplied by Compose. Run the following command from `backend/`.
+
+```sh
+uv run uvicorn main:app --reload --no-access-log
+```
+
+## Frontend checks
+
+Stop the Compose frontend to free port 3000 for Playwright. Start from the repository root with Node.js 22 installed.
+
+```sh
 cd frontend
 npm ci
 npm run typecheck
