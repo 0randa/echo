@@ -6,13 +6,10 @@ import { Check, ChevronLeft, Trash2 } from "lucide-react";
 import type { LocalThought } from "@/lib/types";
 import { MAX_RESOLUTION_LENGTH, RESOLUTION_PROMPT_WEEKS } from "@/lib/constants";
 
-import { FutureLetterInput } from "./FutureLetterInput";
-
 interface HistoryPanelProps {
   thoughts: LocalThought[];
   onBack: () => void;
   onResolve: (messageId: string, resolutionText: string) => void;
-  onSaveFutureLetter: (messageId: string, theme: string, text: string) => void;
   onDelete?: (messageId: string) => void;
 }
 
@@ -62,7 +59,6 @@ export function HistoryPanel({
   thoughts,
   onBack,
   onResolve,
-  onSaveFutureLetter,
   onDelete,
 }: HistoryPanelProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -217,15 +213,6 @@ export function HistoryPanel({
                   </motion.div>
                 )}
               </AnimatePresence>
-
-              {/* "Future You" letter — shown after resolving */}
-              {isResolved && !item.future_letter && (
-                <FutureLetterInput
-                  messageId={item.message_id}
-                  themeCategory={item.theme_category}
-                  onSave={onSaveFutureLetter}
-                />
-              )}
 
               {/* Resolve input (expanded) */}
               <AnimatePresence>

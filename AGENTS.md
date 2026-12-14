@@ -55,7 +55,8 @@ A straightforward working solution is enough. Optimise when there's a measured p
 - Never put account IDs, email addresses, device information or other user identifiers in Elasticsearch.
   Keep ownership links in PostgreSQL. Verify ownership before deleting a thought or attaching advice.
 - Limit account details to email and a bcrypt password hash. Keep credentials out of Git.
-- Keep original thoughts, private history, saved advice and Future You letters encrypted on the device.
+- Keep original thoughts, private history, saved advice and existing Future You letters encrypted on the device.
+  New letters can no longer be written; never erase or rewrite saved ones.
   Never upload history, bookmarks or letters. Compute personal summaries locally.
 - Keep encryption keys in memory. Require sign-in after reload. Never fall back to plaintext,
   overwrite unreadable history or erase local data on session expiry.
@@ -85,7 +86,7 @@ A straightforward working solution is enough. Optimise when there's a measured p
 - Show safety resources above cards for risk themes. Render them locally with no tracking,
   logging or extra API requests.
 - Open peer advice in a bottom sheet. Keep resolution available in Past thoughts and delayed
-  reminders opt-in. Resurface saved advice and private letters when the same theme returns.
+  reminders opt-in. Resurface saved advice and existing private letters when the same theme returns.
 
 ## Stack and commands
 

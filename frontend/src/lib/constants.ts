@@ -29,8 +29,6 @@ export const PROCESSING_PHRASES = [
 
 export const BREATHING_DURATION_S = 7;
 
-export const MAX_FUTURE_LETTER_LENGTH = 400;
-
 /**
  * Presence level thresholds: map aggregate weekly theme count to a
  * visual intensity level (0–4). Higher levels deepen the hue and
