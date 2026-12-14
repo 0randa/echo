@@ -24,9 +24,10 @@ async def submit_resolution(
     _: None = Depends(resolution_rate_limit),
     db: AsyncSession = Depends(get_async_db),
 ):
-    """Anonymise advice locally, verify ownership, and store verbatim (skipping NanoGPT)."""
-    anonymised_text = await anonymise_submission(submission.resolution_text)
+    """Verify ownership, anonymise advice locally, and store verbatim (skipping NanoGPT)."""
+    # Check ownership first so callers who fail auth never trigger the local model.
     await require_owner(request, db, submission.message_id)
+    anonymised_text = await anonymise_submission(submission.resolution_text)
 
     if not await elastic.store_resolution(
         message_id=submission.message_id,

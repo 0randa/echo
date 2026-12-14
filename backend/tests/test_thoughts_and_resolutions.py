@@ -142,6 +142,16 @@ class TestResolutionAndRequestGuards:
         with patch.object(elastic, "get_resolution", AsyncMock(return_value=None)):
             assert client.get("/api/v1/resolution/unknown").status_code == 404
 
+    def test_unauthenticated_advice_is_rejected_before_anonymising(self, client):
+        mock_anonymise = AsyncMock(return_value="Should not be used")
+        with patch.object(anonymiser, "anonymize_text", mock_anonymise):
+            resp = client.post(
+                "/api/v1/resolution",
+                json={"message_id": "peer-1", "resolution_text": "A short walk helped me reset."},
+            )
+        assert resp.status_code == 401
+        mock_anonymise.assert_not_called()
+
     def test_request_size_guard_rejects_payloads_over_10kb(self, client):
         oversized_payload = json.dumps({"text": "a" * 11_000})
         resp = client.post(
