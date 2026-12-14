@@ -92,16 +92,13 @@ test("breathing, count, pagination, advice and encrypted history", async ({ page
   await page.getByLabel("Mark as resolved").click();
   await page.getByPlaceholder("What helped you with this?").fill("Example advice");
   await page.getByText("Share what helped").click();
-  await page.getByTestId("future-letter-trigger").click();
-  await page.getByTestId("future-letter-textarea").fill("Local test letter");
-  await page.getByTestId("future-letter-save").click();
-  await expect(page.getByText(/Note saved/)).toBeVisible();
+  await expect(page.getByTestId("future-letter-trigger")).toHaveCount(0);
   await page.getByLabel("Go back").click();
   await submit(page);
-  await expect(page.getByTestId("future-you-banner")).toContainText("Local test letter", {
+  // The banner appears after the count reveal, so allow for the animation.
+  await expect(page.getByTestId("saved-anchors-banner")).toContainText("Peer advice, verbatim.", {
     timeout: 9000,
   });
-  await expect(page.getByTestId("saved-anchors-banner")).toContainText("Peer advice, verbatim.");
 });
 
 test("failed submission keeps a draft without fabricating history", async ({ page }) => {
@@ -126,4 +123,36 @@ test("risk classification shows resources even with no matches", async ({ page }
   await submit(page);
   await expect(page.getByTestId("safety-banner")).toBeVisible({ timeout: 9000 });
   await expect(page.getByText("No similar thoughts yet.")).toBeVisible();
+});
+
+test("a letter saved before retirement still resurfaces, and none can be written", async ({
+  page,
+}) => {
+  test.skip(!!process.env.TEST_BUILD, "Seeds through the dev server's /src modules");
+  // Store a letter exactly as the app did: AES-GCM blob { v: 1, d } under echo_future_letters.
+  await page.evaluate(async () => {
+    const cryptoModule = "/src/lib/crypto.ts";
+    const { encrypt } = await import(/* @vite-ignore */ cryptoModule);
+    const letters = [
+      {
+        message_id: "old",
+        theme_category: "work_stress",
+        letter_text: "Old local letter",
+        timestamp: Date.now(),
+      },
+    ];
+    const d = await encrypt(JSON.stringify(letters));
+    localStorage.setItem("echo_future_letters", JSON.stringify({ v: 1, d }));
+  });
+  await page.reload();
+  await login(page);
+  await submit(page);
+  await expect(page.getByTestId("future-you-banner")).toContainText("Old local letter", {
+    timeout: 9000,
+  });
+  await history(page);
+  await page.getByLabel("Mark as resolved").click();
+  await page.getByPlaceholder("What helped you with this?").fill("Example advice");
+  await page.getByText("Share what helped").click();
+  await expect(page.getByTestId("future-letter-trigger")).toHaveCount(0);
 });
