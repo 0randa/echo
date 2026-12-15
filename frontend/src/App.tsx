@@ -122,8 +122,7 @@ export default function EchoApp() {
 
   /* Check for delayed prompt candidates when the home screen loads */
   useEffect(() => {
-    if (screen !== "home") return;
-    if (!notificationsEnabled) return;
+    if (screen !== "home" || !notificationsEnabled) return;
 
     getNextPromptCandidate()
       .then((candidate) => {
@@ -234,12 +233,12 @@ export default function EchoApp() {
       try {
         const resolution = await getResolution(thought.message_id);
         setBottomSheetThought({ ...thought, resolution_text: resolution?.resolution_text });
+        return;
       } catch {
-        setBottomSheetThought(thought);
+        // Open the card with the advice already available locally.
       }
-    } else {
-      setBottomSheetThought(thought);
     }
+    setBottomSheetThought(thought);
   }, []);
 
   const handleSaveAnchor = useCallback(
@@ -441,15 +440,13 @@ export default function EchoApp() {
             tap to share what&apos;s on your mind
           </p>
           {presenceCount > 0 && (
-            <>
-              <p
-                className="mt-2.5 animate-[fadeIn_1.5s_ease_1.2s_both] text-[11.5px] font-light tracking-wide text-echo-text-muted/60"
-                data-testid="presence-indicator"
-              >
-                {demoPresence && "Demo · "}
-                {presenceCount} thoughts shared in this space this week
-              </p>
-            </>
+            <p
+              className="mt-2.5 animate-[fadeIn_1.5s_ease_1.2s_both] text-[11.5px] font-light tracking-wide text-echo-text-muted/60"
+              data-testid="presence-indicator"
+            >
+              {demoPresence && "Demo · "}
+              {presenceCount} thoughts shared in this space this week
+            </p>
           )}
         </motion.div>
       )}

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChevronLeft, Shield, Trash2 } from "lucide-react";
+import { Shield, Trash2 } from "lucide-react";
+import { PanelHeader } from "./PanelHeader";
 
 interface AccountPanelProps {
   email: string;
@@ -20,20 +21,7 @@ export function AccountPanel({
 
   return (
     <div className="echo-scroll-area flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
-      {/* Header */}
-      <div
-        className="sticky top-0 z-50 flex items-center gap-3 px-5 pb-4 pt-4 backdrop-blur-2xl"
-        style={{ background: "var(--echo-header-blur)" }}
-      >
-        <button
-          onClick={onBack}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full text-echo-text transition-colors active:bg-echo-bg-warm"
-          aria-label="Go back"
-        >
-          <ChevronLeft size={22} />
-        </button>
-        <h2 className="font-serif text-xl font-normal tracking-tight text-echo-text">Account</h2>
-      </div>
+      <PanelHeader title="Account" onBack={onBack} backButtonActiveClass="active:bg-echo-bg-warm" />
 
       <div className="mx-auto w-full max-w-xl px-4 pb-10">
         {/* Account info card */}

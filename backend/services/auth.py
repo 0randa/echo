@@ -1,12 +1,11 @@
 """Bcrypt password hashing (cost 12) and canonical-base64url HS256 JWT tokens."""
 
 import base64
-import binascii
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
 from jose import jwt
-from jose.exceptions import ExpiredSignatureError, JWTClaimsError, JWTError
+from jose.exceptions import JWTError
 
 from config import config
 
@@ -20,14 +19,9 @@ def _is_canonical_base64url(segment: str) -> bool:
     try:
         padded = segment + ("=" * (-len(segment) % 4))
         decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (ValueError, binascii.Error):
+    except ValueError:
         return False
     return base64.urlsafe_b64encode(decoded).decode("ascii").rstrip("=") == segment
-
-
-def _is_canonical_jwt(token: str) -> bool:
-    parts = token.split(".")
-    return len(parts) == 3 and all(_is_canonical_base64url(part) for part in parts)
 
 
 def hash_password(password: str) -> str:
@@ -51,10 +45,14 @@ def create_access_token(user_id: str) -> str:
 
 
 def decode_access_token(token: str | None) -> str | None:
-    if not token or not _is_canonical_jwt(token):
+    """Return the user ID from a valid, canonically encoded access token."""
+    if not token:
+        return None
+    parts = token.split(".")
+    if len(parts) != 3 or not all(_is_canonical_base64url(part) for part in parts):
         return None
     try:
         payload = jwt.decode(token, config.JWT_SECRET, algorithms=[config.JWT_ALGORITHM])
         return payload.get("sub")
-    except (JWTError, JWTClaimsError, ExpiredSignatureError):
+    except JWTError:
         return None

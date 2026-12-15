@@ -118,7 +118,7 @@ function generateConstellation(w: number, h: number): { stars: Star[]; lines: Li
   return { stars, lines };
 }
 
-export interface ConstellationCanvasProps {
+interface ConstellationCanvasProps {
   width?: number;
   height?: number;
   className?: string;
@@ -133,10 +133,9 @@ export function ConstellationCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const startTime = useRef(0);
   const animRef = useRef(0);
-  const drawRef = useRef<(now: number) => void>(() => {});
 
   const draw = useCallback(
-    (now: number) => {
+    function drawFrame(now: number) {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -219,17 +218,13 @@ export function ConstellationCanvas({
         ctx.fill();
       }
 
-      animRef.current = requestAnimationFrame((t) => drawRef.current(t));
+      animRef.current = requestAnimationFrame(drawFrame);
     },
     [data, width, height]
   );
 
   useEffect(() => {
-    drawRef.current = draw;
-  }, [draw]);
-
-  useEffect(() => {
-    animRef.current = requestAnimationFrame((t) => drawRef.current(t));
+    animRef.current = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animRef.current);
   }, [draw]);
 

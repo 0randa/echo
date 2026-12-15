@@ -109,14 +109,6 @@ export async function login(credentials: AuthCredentials): Promise<AuthResponse>
   return handleResponse<AuthResponse>(response);
 }
 
-export async function refreshToken(): Promise<AuthResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-    method: "POST",
-    headers: authHeaders(),
-  });
-  return handleResponse<AuthResponse>(response);
-}
-
 export async function deleteAccount(): Promise<{ success: boolean }> {
   const response = await fetch(`${API_BASE_URL}/account`, {
     method: "DELETE",

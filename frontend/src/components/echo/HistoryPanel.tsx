@@ -1,10 +1,11 @@
 import { useState, useCallback } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 
 import type { LocalThought } from "@/lib/types";
 import { MAX_RESOLUTION_LENGTH, RESOLUTION_PROMPT_WEEKS } from "@/lib/constants";
+import { PanelHeader } from "./PanelHeader";
 
 interface HistoryPanelProps {
   thoughts: LocalThought[];
@@ -92,22 +93,7 @@ export function HistoryPanel({
 
   return (
     <div className="echo-scroll-area flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
-      {/* Header */}
-      <div
-        className="sticky top-0 z-50 flex items-center gap-3 px-5 pb-4 pt-4 backdrop-blur-2xl"
-        style={{ background: "var(--echo-header-blur)" }}
-      >
-        <button
-          onClick={onBack}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full text-echo-text transition-colors active:bg-black/5"
-          aria-label="Go back"
-        >
-          <ChevronLeft size={22} />
-        </button>
-        <h2 className="font-serif text-xl font-normal tracking-tight text-echo-text">
-          Past thoughts
-        </h2>
-      </div>
+      <PanelHeader title="Past thoughts" onBack={onBack} />
 
       <div className="mx-auto w-full max-w-xl px-4 pb-12">
         <p className="mb-4 text-xs text-echo-text-muted">

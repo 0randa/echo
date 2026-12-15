@@ -1,7 +1,6 @@
-import { ChevronLeft } from "lucide-react";
-
 import type { AppScreen } from "@/lib/types";
 import { EchoLogo } from "./EchoLogo";
+import { PanelHeader } from "./PanelHeader";
 
 interface AboutPanelProps {
   onBack: () => void;
@@ -11,19 +10,7 @@ interface AboutPanelProps {
 export function AboutPanel({ onBack, onNavigate }: AboutPanelProps) {
   return (
     <div className="echo-scroll-area flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
-      {/* Header */}
-      <div className="sticky top-0 z-50 flex items-center gap-3 px-5 pb-4 pt-4 backdrop-blur-2xl" style={{ background: "var(--echo-header-blur)" }}>
-        <button
-          onClick={onBack}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full text-echo-text transition-colors active:bg-black/5"
-          aria-label="Go back"
-        >
-          <ChevronLeft size={22} />
-        </button>
-        <h2 className="font-serif text-xl font-normal tracking-tight text-echo-text">
-          About
-        </h2>
-      </div>
+      <PanelHeader title="About" onBack={onBack} />
 
       <div className="mx-auto w-full max-w-xl px-4 pb-12">
         {/* Hero */}

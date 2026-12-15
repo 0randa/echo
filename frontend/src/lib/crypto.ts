@@ -70,14 +70,6 @@ export function clearKey(): void {
 }
 
 /**
- * Return the current in-memory key, or null if not initialised.
- * Callers should treat a null return as "user not authenticated".
- */
-export function getKey(): CryptoKey | null {
-  return _encryptionKey;
-}
-
-/**
  * Encrypt a plaintext string with AES-GCM.
  *
  * Returns a Base64-encoded string of the form `<iv>:<ciphertext>`,
