@@ -10,6 +10,7 @@ Verifies:
 """
 
 import logging
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,6 +31,27 @@ FICTIONAL_ANON = "My manager [male name] at [company] criticised my draft in fro
 FICTIONAL_HUMAN = (
     "Someone senior at my workplace criticised my work publicly, leaving me doubting my footing."
 )
+
+
+@contextmanager
+def mock_successful_thought_pipeline():
+    """Stub a successful submission and expose the mocks used in privacy assertions."""
+    with (
+        patch.object(anonymiser, "anonymize_text", AsyncMock(return_value=FICTIONAL_ANON)) as mock_anon,
+        patch.object(
+            ai,
+            "humanize_and_classify",
+            AsyncMock(return_value=(FICTIONAL_HUMAN, "work_stress")),
+        ) as mock_ai,
+        patch.object(embeddings, "embed", AsyncMock(return_value=SAMPLE_VECTOR)),
+        patch.object(elastic, "index_thought", AsyncMock(return_value=True)) as mock_index,
+        patch.object(
+            elastic,
+            "search_similar_thoughts",
+            AsyncMock(return_value={"thoughts": [], "total": 0, "search_after": None}),
+        ),
+    ):
+        yield mock_anon, mock_ai, mock_index
 
 
 class TestAnonymiserGatekeeping:
@@ -58,21 +80,7 @@ class TestAnonymiserGatekeeping:
         assert "Globex" not in resp.text
 
     def test_nanogpt_and_elastic_never_receive_raw_pii(self, client):
-        with (
-            patch.object(anonymiser, "anonymize_text", AsyncMock(return_value=FICTIONAL_ANON)) as mock_anon,
-            patch.object(
-                ai,
-                "humanize_and_classify",
-                AsyncMock(return_value=(FICTIONAL_HUMAN, "work_stress")),
-            ) as mock_ai,
-            patch.object(embeddings, "embed", AsyncMock(return_value=SAMPLE_VECTOR)),
-            patch.object(elastic, "index_thought", AsyncMock(return_value=True)) as mock_index,
-            patch.object(
-                elastic,
-                "search_similar_thoughts",
-                AsyncMock(return_value={"thoughts": [], "total": 0, "search_after": None}),
-            ),
-        ):
+        with mock_successful_thought_pipeline() as (mock_anon, mock_ai, mock_index):
             resp = client.post("/api/v1/thoughts", json={"text": FICTIONAL_RAW})
 
         assert resp.status_code == 200
@@ -90,17 +98,7 @@ class TestAnonymiserGatekeeping:
 
     def test_advice_pipeline_anonymises_locally_and_skips_nanogpt(self, client):
         headers = register_and_auth_headers(client)
-        with (
-            patch.object(anonymiser, "anonymize_text", AsyncMock(return_value=FICTIONAL_ANON)),
-            patch.object(ai, "humanize_and_classify", AsyncMock(return_value=(FICTIONAL_HUMAN, "work_stress"))),
-            patch.object(embeddings, "embed", AsyncMock(return_value=SAMPLE_VECTOR)),
-            patch.object(elastic, "index_thought", AsyncMock(return_value=True)),
-            patch.object(
-                elastic,
-                "search_similar_thoughts",
-                AsyncMock(return_value={"thoughts": [], "total": 0, "search_after": None}),
-            ),
-        ):
+        with mock_successful_thought_pipeline():
             message_id = client.post(
                 "/api/v1/thoughts", json={"text": FICTIONAL_RAW}, headers=headers
             ).json()["message_id"]

@@ -3,8 +3,6 @@ import { test, expect } from "@playwright/test";
 test.describe("Echo — Full UX Flow", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
   });
 
   test("renders onboarding on first visit", async ({ page }) => {
