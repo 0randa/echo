@@ -6,7 +6,6 @@ export const MAX_RESOLUTION_LENGTH = 500;
 export const CARDS_PER_PAGE = 15;
 
 export const JWT_KEY = "echo_jwt";
-export const JWT_EXPIRY_DAYS = 7;
 
 // Minimum time to show the processing screen (don't make users wait longer than needed)
 export const PROCESSING_MIN_DURATION_MS = 3600;
@@ -26,8 +25,6 @@ export const PROCESSING_PHRASES = [
   "you're not alone in this...",
   "others have been here too...",
 ] as const;
-
-export const BREATHING_DURATION_S = 7;
 
 /**
  * Presence level thresholds: map aggregate weekly theme count to a

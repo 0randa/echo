@@ -52,12 +52,6 @@ export interface SavedAnchor {
   saved_at: number;
 }
 
-export interface ThemePresence {
-  theme: string;
-  count: number;
-  level: PresenceLevel;
-}
-
 export type PresenceLevel = 0 | 1 | 2 | 3 | 4;
 
 export interface AuthCredentials {
