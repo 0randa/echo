@@ -72,6 +72,7 @@ class AnonymiserService:
         "temperature": 0.0,
         "presence_penalty": 0.0,
         "num_predict": 256,
+        "num_thread": 4,  # Limit CPU contention under Docker.
     }
 
     def __init__(

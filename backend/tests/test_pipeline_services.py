@@ -87,6 +87,12 @@ class TestStage1Anonymiser:
         mock_http.post.side_effect = httpx.ReadTimeout("timed out")
         with pytest.raises(OllamaTimeoutError):
             await svc.anonymise("Fictional draft")
+        assert mock_http.post.await_args.kwargs["json"]["options"] == {
+            "temperature": 0.0,
+            "presence_penalty": 0.0,
+            "num_predict": 256,
+            "num_thread": 4,
+        }
 
         bad_resp = MagicMock(status_code=500)
         mock_http.post.side_effect = None
