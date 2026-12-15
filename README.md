@@ -1,6 +1,8 @@
 # Echo
 
-Echo helps people find shared experiences around a difficult thought. Built for UNIHACK 2026, this fork focuses on one interaction.
+**🏆 Echo won the Best Design Award at UNIHACK 2026.**
+
+Echo helps people find similar experiences and read what helped others.
 
 **Share a thought → see how often the theme comes up → read what helped someone else.**
 
