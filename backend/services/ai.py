@@ -77,15 +77,15 @@ class NanoGPTAPIError(NanoGPTError):
     """Raised when NanoGPT fails or returns unparseable output."""
 
 
-async def _chat(system_prompt: str, user_content: str, max_tokens: int = 300) -> str:
+async def _chat(user_content: str) -> str:
     base_url = config.NANOGPT_BASE_URL.rstrip("/")
     payload = {
         "model": config.NANOGPT_MODEL,
         "messages": [
-            {"role": "system", "content": system_prompt},
+            {"role": "system", "content": _SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
         ],
-        "max_tokens": max_tokens,
+        "max_tokens": 300,
         "stream": False,
     }
     if config.NANOGPT_MODEL.startswith("qwen3.5"):
@@ -124,10 +124,11 @@ async def _chat(system_prompt: str, user_content: str, max_tokens: int = 300) ->
 
 async def humanize_and_classify(anonymised_text: str) -> tuple[str, str]:
     """Rewrite placeholders into natural prose and classify the theme in a single round-trip."""
-    if not anonymised_text or not anonymised_text.strip():
+    text = anonymised_text.strip() if anonymised_text else ""
+    if not text:
         raise ValueError("anonymised_text must not be empty.")
 
-    raw = await _chat(_SYSTEM_PROMPT, anonymised_text.strip(), max_tokens=300)
+    raw = await _chat(text)
     raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
     match = re.search(r"\{[^{}]*\}", raw, re.DOTALL)
     if match:
@@ -137,7 +138,7 @@ async def humanize_and_classify(anonymised_text: str) -> tuple[str, str]:
             theme = str(data.get("theme", "other")).lower().strip()
             if humanised:
                 return humanised, theme if theme in VALID_THEMES else "other"
-        except (json.JSONDecodeError, KeyError):
+        except json.JSONDecodeError:
             pass
 
     raise NanoGPTAPIError("Could not parse combined humanise/classify JSON from NanoGPT.")

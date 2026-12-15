@@ -61,7 +61,10 @@ async function readList<T>(key: string): Promise<T[]> {
   return values;
 }
 
-const readThoughts = () => readList<LocalThought>(THOUGHTS_KEY);
+/** Read local thought history, rejecting if the stored history cannot be read. */
+export async function getThoughtHistory(): Promise<LocalThought[]> {
+  return readList<LocalThought>(THOUGHTS_KEY);
+}
 const readFutureLetters = () => readList<FutureLetter>(FUTURE_LETTERS_KEY);
 const readSavedAnchors = () => readList<SavedAnchor>(SAVED_ANCHORS_KEY);
 
@@ -72,7 +75,7 @@ export async function saveThought(
   matchCount?: number,
   anonymisedText?: string
 ): Promise<void> {
-  const thoughts = await readThoughts();
+  const thoughts = await getThoughtHistory();
   thoughts.unshift({
     message_id: messageId,
     raw_text: rawText,
@@ -85,12 +88,8 @@ export async function saveThought(
   await writeList(THOUGHTS_KEY, thoughts);
 }
 
-export async function getThoughtHistory(): Promise<LocalThought[]> {
-  return readThoughts();
-}
-
 export async function resolveThought(messageId: string, resolutionText: string): Promise<void> {
-  const thoughts = await readThoughts();
+  const thoughts = await getThoughtHistory();
   const index = thoughts.findIndex((t) => t.message_id === messageId);
   if (index === -1) return;
   thoughts[index].is_resolved = true;
@@ -100,17 +99,8 @@ export async function resolveThought(messageId: string, resolutionText: string):
 }
 
 export async function deleteThought(messageId: string): Promise<void> {
-  const thoughts = (await readThoughts()).filter((t) => t.message_id !== messageId);
+  const thoughts = (await getThoughtHistory()).filter((t) => t.message_id !== messageId);
   await writeList(THOUGHTS_KEY, thoughts);
-}
-
-export async function getUnresolvedOlderThan(weeks: number): Promise<LocalThought[]> {
-  const cutoff = Date.now() - weeks * 7 * 24 * 60 * 60 * 1000;
-  return (await readThoughts()).filter((t) => !t.is_resolved && t.timestamp < cutoff);
-}
-
-export async function getPromptCandidates(): Promise<LocalThought[]> {
-  return getUnresolvedOlderThan(RESOLUTION_PROMPT_WEEKS);
 }
 
 /* ── Notification opt-in (sync — stores a simple boolean flag) ── */
@@ -150,8 +140,9 @@ export async function getNextPromptCandidate(): Promise<LocalThought | null> {
     return null;
   }
 
-  const candidates = await getPromptCandidates();
-  return candidates.length > 0 ? candidates[0] : null;
+  const cutoff = Date.now() - RESOLUTION_PROMPT_WEEKS * 7 * 24 * 60 * 60 * 1000;
+  const thoughts = await getThoughtHistory();
+  return thoughts.find((thought) => !thought.is_resolved && thought.timestamp < cutoff) ?? null;
 }
 
 /* ── JWT / Onboarding (no sensitive text — remain sync) ── */
